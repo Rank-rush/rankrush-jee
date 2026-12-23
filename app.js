@@ -69,9 +69,21 @@
     return `${m}m`;
   };
 
-  // ---------- SOFT WEB AUDIO SOUND EFFECTS ----------
+  // ---------- SOFT WEB AUDIO SOUND EFFECTS & MOBILE HAPTICS ----------
   let audioCtx = null;
+  function triggerHaptic(kind = "tap") {
+    if (state && state.sfxEnabled === false) return;
+    if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
+    try {
+      if (kind === "complete") navigator.vibrate([18, 45, 25, 45, 35]);
+      else if (kind === "notif") navigator.vibrate([12, 40, 12]);
+      else if (kind === "check") navigator.vibrate(15);
+      else navigator.vibrate(10);
+    } catch {}
+  }
+
   function playSFX(kind = "tap") {
+    triggerHaptic(kind);
     if (state && state.sfxEnabled === false) return;
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
