@@ -106,3 +106,51 @@ window.JEE_SYLLABUS = {
     ]
   }
 };
+
+// Complete NEET (UG) Botany & Zoology Syllabus Data with Estimated Weightage %
+window.NEET_BOTANY_ZOOLOGY = {
+  "11": {
+    botany: [
+      { name: "The Living World", weightage: 1.5, priority: "low" },
+      { name: "Biological Classification", weightage: 4.5, priority: "high" },
+      { name: "Plant Kingdom", weightage: 4.0, priority: "high" },
+      { name: "Morphology of Flowering Plants", weightage: 4.5, priority: "high" },
+      { name: "Anatomy of Flowering Plants", weightage: 3.5, priority: "medium" },
+      { name: "Cell: The Unit of Life", weightage: 5.0, priority: "high" },
+      { name: "Cell Cycle and Cell Division", weightage: 5.5, priority: "high" },
+      { name: "Photosynthesis in Higher Plants", weightage: 4.0, priority: "high" },
+      { name: "Respiration in Plants", weightage: 3.0, priority: "medium" },
+      { name: "Plant Growth and Development", weightage: 3.5, priority: "medium" }
+    ],
+    zoology: [
+      { name: "Animal Kingdom", weightage: 5.0, priority: "high" },
+      { name: "Structural Organisation in Animals (Cockroach & Frog)", weightage: 3.5, priority: "medium" },
+      { name: "Biomolecules", weightage: 5.0, priority: "high" },
+      { name: "Breathing and Exchange of Gases", weightage: 3.0, priority: "medium" },
+      { name: "Body Fluids and Circulation", weightage: 4.0, priority: "high" },
+      { name: "Excretory Products and their Elimination", weightage: 3.0, priority: "medium" },
+      { name: "Locomotion and Movement", weightage: 3.5, priority: "medium" },
+      { name: "Neural Control and Coordination", weightage: 3.0, priority: "medium" },
+      { name: "Chemical Coordination and Integration", weightage: 4.0, priority: "high" }
+    ]
+  },
+  "12": {
+    botany: [
+      { name: "Sexual Reproduction in Flowering Plants", weightage: 5.0, priority: "high" },
+      { name: "Principles of Inheritance and Variation", weightage: 6.5, priority: "high" },
+      { name: "Molecular Basis of Inheritance", weightage: 7.5, priority: "high" },
+      { name: "Microbes in Human Welfare", weightage: 2.5, priority: "low" },
+      { name: "Biotechnology: Principles and Processes", weightage: 6.0, priority: "high" },
+      { name: "Biotechnology and its Applications", weightage: 4.5, priority: "high" },
+      { name: "Organisms and Populations", weightage: 3.5, priority: "medium" },
+      { name: "Ecosystem", weightage: 3.0, priority: "medium" },
+      { name: "Biodiversity and Conservation", weightage: 3.0, priority: "medium" }
+    ],
+    zoology: [
+      { name: "Human Reproduction", weightage: 5.0, priority: "high" },
+      { name: "Reproductive Health", weightage: 3.0, priority: "medium" },
+      { name: "Evolution", weightage: 4.0, priority: "high" },
+      { name: "Human Health and Disease", weightage: 5.0, priority: "high" }
+    ]
+  }
+};
