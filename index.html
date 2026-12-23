@@ -4,8 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>RankRush ⚡ — JEE 11th & 12th Prep Tracker</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <link rel="icon" type="image/png" href="icon-512.png" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-512.png" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#070B14" />
@@ -17,13 +16,72 @@
 <body>
   <div class="bg-grid" aria-hidden="true"></div>
 
-  <div class="app-shell">
+  <!-- LANDING PAGE (Shown to new/signed-out visitors) -->
+  <section id="landing-page" class="landing-shell hidden" aria-label="Welcome to RankRush">
+    <header class="landing-nav">
+      <div class="brand-wrap">
+        <img src="logo.jpg" alt="RankRush Logo" class="logo-img-lg" />
+        <span class="brand-title">RankRush</span>
+      </div>
+      <div class="landing-nav-actions">
+        <button id="btn-land-login" class="btn-chip">Log In</button>
+        <button id="btn-land-signup" class="btn-primary">Get Started</button>
+      </div>
+    </header>
+
+    <div class="landing-hero">
+      <div class="landing-pill">⚡ Built for JEE 11th, 12th & Droppers</div>
+      <h1 class="landing-h1">
+        Stop procrastinating.<br />
+        <span class="accent-line">Start climbing.</span>
+      </h1>
+      <p class="landing-sub">
+        Track every Physics, Chemistry, and Maths chapter with real JEE weightages, lecture progress meters, 40-minute daily streaks, mock test calendars, and friend leaderboards.
+      </p>
+      <div class="landing-cta-row">
+        <button id="btn-hero-signup" class="btn-primary landing-cta">✨ Create Free Account</button>
+        <button id="btn-hero-login" class="btn-secondary landing-cta">🔐 Log In</button>
+        <button id="btn-hero-guest" class="btn-sm landing-guest-btn">Continue as Guest →</button>
+      </div>
+    </div>
+
+    <div class="landing-features">
+      <div class="card">
+        <div class="lf-ico">📘</div>
+        <h3>Complete JEE Syllabus + Weightage</h3>
+        <p>Track Notes, DPP, Module, Mock & Lectures for every chapter, with 2024–2025 High-Yield priority filters.</p>
+      </div>
+      <div class="card">
+        <div class="lf-ico">🔥</div>
+        <h3>40-Min Daily Streak & Stats</h3>
+        <p>Stay consistent with Stopwatch & Pomodoro timers and Day, Week, Month, and Year analytics.</p>
+      </div>
+      <div class="card">
+        <div class="lf-ico">🏆</div>
+        <h3>Friends & Global Leaderboard</h3>
+        <p>Add friends by @username, compare daily streaks, and climb the global RankRush leaderboard.</p>
+      </div>
+      <div class="card">
+        <div class="lf-ico">📅</div>
+        <h3>Test Calendar & Reminders</h3>
+        <p>Schedule coaching tests & full mocks with automatic daily reminders and countdowns.</p>
+      </div>
+    </div>
+
+    <footer class="app-footer">
+      <div class="footer-badge">Made by <strong>Prem</strong> with love ❤️</div>
+      <div class="footer-note">Stop procrastinating. Start climbing. 🎯</div>
+    </footer>
+  </section>
+
+  <div id="app-shell" class="app-shell">
     <!-- TOP BAR -->
     <header class="topbar">
       <div class="brand-wrap">
-        <div class="logo-badge">⚡</div>
+        <div class="logo-badge"><img src="logo.jpg" alt="RankRush" class="logo-img" /></div>
         <div>
           <h1 class="brand-title">RankRush <span class="pill-tag">JEE 11+12</span></h1>
+          <div class="brand-tagline">Stop procrastinating. Start climbing.</div>
         </div>
       </div>
 
@@ -52,9 +110,12 @@
           </div>
         </div>
         <div class="topbar-btns">
-          <button id="btn-auth" class="btn-chip" title="Sign in or sync to cloud">🔐 <span id="auth-btn-label">Login</span></button>
-          <button id="btn-theme-picker" class="btn-chip btn-yellow" title="Choose interface theme">🎨 <span class="hide-xs">Themes</span></button>
-          <button id="btn-backup" class="btn-chip" title="Export or Import your progress">💾 <span class="hide-xs">Backup</span></button>
+          <button id="btn-notif" class="btn-icon notif-btn" title="Notifications" aria-label="Notifications">
+            🔔<span id="notif-badge" class="notif-badge hidden">0</span>
+          </button>
+          <button id="btn-menu" class="btn-icon" title="Menu" aria-label="Open menu">
+            <span class="hamburger-lines" aria-hidden="true"><span></span><span></span><span></span></span>
+          </button>
         </div>
       </div>
     </header>
@@ -73,9 +134,10 @@
     <nav class="main-nav" aria-label="Primary Navigation">
       <button class="nav-tab active" data-view="dashboard"><span class="nav-ico">🏠</span><span class="nav-lbl">Home</span></button>
       <button class="nav-tab" data-view="class11"><span class="nav-ico">📘</span><span class="nav-lbl">11th</span></button>
-      <button class="nav-tab" data-view="class12"><span class="nav-ico">⚡</span><span class="nav-lbl">12th</span></button>
+      <button class="nav-tab" data-view="class12" id="nav-tab-12"><span class="nav-ico">⚡</span><span class="nav-lbl">12th</span></button>
       <button class="nav-tab" data-view="calendar"><span class="nav-ico">📅</span><span class="nav-lbl">Tests</span></button>
       <button class="nav-tab" data-view="timer"><span class="nav-ico">⏱️</span><span class="nav-lbl">Timer</span></button>
+      <button class="nav-tab" data-view="leaderboard"><span class="nav-ico">🏆</span><span class="nav-lbl">Ranks</span></button>
     </nav>
 
     <!-- MAIN CONTENT AREA -->
@@ -94,110 +156,124 @@
     </footer>
   </div>
 
-  <!-- AUTH / LOGIN MODAL -->
-  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
-    <div class="modal-card" style="max-width:430px;">
-      <div class="modal-header">
-        <h2 id="auth-modal-title">🔐 Cloud Sync Account</h2>
-        <button class="btn-icon modal-close" data-close="auth-modal">✕</button>
+  <!-- NOTIFICATION PANEL -->
+  <div id="notif-panel" class="notif-panel hidden" role="dialog" aria-label="Notifications">
+    <div class="notif-header">
+      <strong>🔔 Notifications</strong>
+      <button class="btn-icon modal-close" data-close="notif-panel" style="width:28px;height:28px;font-size:0.85rem;">✕</button>
+    </div>
+    <div id="notif-list" class="notif-list"></div>
+  </div>
+
+  <!-- RIGHT SLIDE-OVER SIDEBAR -->
+  <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+  <aside id="right-sidebar" class="right-sidebar hidden" aria-label="Account & Settings Menu">
+    <div class="sidebar-top">
+      <div class="sidebar-user">
+        <div id="sb-avatar" class="avatar-circle">⚡</div>
+        <div>
+          <div id="sb-name" class="sb-name">Guest Aspirant</div>
+          <div id="sb-username" class="sb-username">Not signed in</div>
+          <div id="sb-tags" class="sb-tags"></div>
+        </div>
       </div>
-      <div id="auth-signed-out-view">
-        <div class="auth-tabs" style="grid-template-columns:repeat(3,1fr);">
-          <button type="button" class="mode-btn active" id="tab-signin">Sign In</button>
-          <button type="button" class="mode-btn" id="tab-signup">Sign Up</button>
-          <button type="button" class="mode-btn" id="tab-otp">✉️ Code</button>
-        </div>
+      <button class="btn-icon" id="btn-close-sidebar" style="width:32px;height:32px;">✕</button>
+    </div>
 
-        <button type="button" id="btn-google-login" class="btn-secondary" style="width:100%;margin-top:10px;background:#FFFFFF;color:#18181B;">
-          🔵 Continue with Google
-        </button>
+    <div class="sidebar-menu">
+      <button class="sb-item" id="sb-study-circle"><span>👥</span> Study Circle & Friends</button>
+      <button class="sb-item" id="sb-edit-profile"><span>👤</span> Profile & Academics</button>
+      <button class="sb-item" id="sb-settings"><span>⚙️</span> Preferences & Privacy</button>
+      <button class="sb-item" id="sb-guide"><span>📘</span> Quick Start Guide</button>
+      <button class="sb-item" id="sb-review"><span>⭐</span> Share Feedback</button>
+      <div class="sb-divider"></div>
+      <a class="sb-item" href="https://www.instagram.com/rankrush.app?dmpr=MXVzN2JtMHo5cHBmYg==" target="_blank" rel="noopener noreferrer"><span>📸</span> Follow on Instagram ↗</a>
+      <a class="sb-item" href="https://www.youtube.com/@RankRush_app" target="_blank" rel="noopener noreferrer"><span>▶️</span> Subscribe on YouTube ↗</a>
+    </div>
 
-        <div id="auth-otp-panel" class="funky-form hidden" style="margin-top:12px;">
-          <label>
-            <span>Gmail / Email *</span>
-            <input type="email" id="otp-email" placeholder="prem@gmail.com" />
-          </label>
-          <button type="button" id="btn-send-otp" class="btn-primary">📩 Send 6-Digit Code</button>
-          <div id="otp-verify-box" class="funky-form hidden">
-            <label>
-              <span>Enter 6-Digit Code from Gmail *</span>
-              <input type="text" id="otp-code" placeholder="123456" maxlength="8" inputmode="numeric" />
-            </label>
-            <button type="button" id="btn-verify-otp" class="btn-primary">✅ Verify & Sign In</button>
-          </div>
-          <div id="otp-msg" class="auth-msg hidden"></div>
-        </div>
+    <div class="sidebar-footer">
+      <button id="sb-auth-action" class="btn-danger" style="width:100%;">🚪 Sign Out</button>
+    </div>
+  </aside>
 
-        <form id="auth-form" class="funky-form" style="margin-top:12px;">
-          <div id="signup-profile-fields" class="funky-form hidden">
-            <label>
-              <span>Full Name *</span>
-              <input type="text" id="auth-name" placeholder="e.g. Prem Sharma" />
-            </label>
-            <div class="form-row">
-              <label>
-                <span>Class *</span>
-                <select id="auth-class">
-                  <option value="11">Class 11th</option>
-                  <option value="12">Class 12th</option>
-                  <option value="dropper">Dropper</option>
-                </select>
-              </label>
-              <label id="auth-schooling-wrap">
-                <span>Schooling *</span>
-                <select id="auth-schooling">
-                  <option value="school_going">School Going</option>
-                  <option value="dummy">Dummy</option>
-                </select>
-              </label>
-            </div>
-            <label>
-              <span>Coaching Mode *</span>
-              <select id="auth-coaching">
-                <option value="online">Online Coaching</option>
-                <option value="offline">Offline Coaching</option>
-              </select>
-            </label>
-          </div>
-          <label>
-            <span>Email *</span>
-            <input type="email" id="auth-email" placeholder="prem@example.com" required />
-          </label>
-          <label>
-            <span>Password *</span>
-            <input type="password" id="auth-password" placeholder="At least 6 characters" minlength="6" required />
-          </label>
-          <div id="auth-msg" class="auth-msg hidden"></div>
-          <button type="submit" id="auth-submit-btn" class="btn-primary">🚀 Sign In & Sync</button>
-        </form>
-        <button type="button" id="btn-continue-offline" class="btn-sm" style="width:100%;margin-top:8px;text-align:center;">Continue Offline (Local Only)</button>
-      </div>
-      <div id="auth-signed-in-view" class="hidden">
-        <p class="modal-desc">Signed in as <strong id="auth-user-email">...</strong></p>
-        <div id="auth-profile-summary" class="profile-summary-box hidden"></div>
-        <p class="modal-desc" id="auth-sync-status">☁️ Your progress is synced to Supabase Cloud.</p>
-        <div class="modal-actions-col">
-          <button id="btn-edit-profile" class="btn-chip btn-yellow" style="width:100%;padding:10px 16px;font-size:0.92rem;">✏️ Edit Profile (Class / Coaching)</button>
-          <button id="btn-sync-now" class="btn-secondary">🔄 Sync Now</button>
-          <button id="btn-signout" class="btn-danger">🚪 Sign Out</button>
-        </div>
+  <!-- WELCOME GATE MODAL -->
+  <div id="welcome-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+    <div class="modal-card" style="max-width:420px;text-align:center;">
+      <div class="logo-badge" style="margin:0 auto 12px;width:52px;height:52px;font-size:26px;">⚡</div>
+      <h2 id="welcome-title" style="font-size:1.4rem;font-weight:800;margin-bottom:6px;">Welcome to RankRush</h2>
+      <p class="modal-desc" style="margin-bottom:18px;">Track your JEE 11th & 12th syllabus, lectures, tests, and 40-minute daily study streaks.</p>
+      <div class="modal-actions-col">
+        <button id="btn-gate-signup" class="btn-primary" style="padding:11px 16px;">✨ Create Account</button>
+        <button id="btn-gate-login" class="btn-secondary" style="padding:11px 16px;">🔐 Log In</button>
+        <button id="btn-gate-guest" class="btn-sm" style="padding:10px 16px;background:transparent;">Continue as Guest</button>
       </div>
     </div>
   </div>
 
-  <!-- COMPLETE PROFILE MODAL (for Google / OTP first-time users) -->
-  <div id="profile-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+  <!-- AUTH MODAL (SIGN IN / CREATE ACCOUNT) -->
+  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
     <div class="modal-card" style="max-width:430px;">
       <div class="modal-header">
-        <h2 id="profile-modal-title">🎓 Complete Your Profile</h2>
-        <button class="btn-icon modal-close" data-close="profile-modal">✕</button>
+        <h2 id="auth-modal-title">🔐 Log In</h2>
+        <button class="btn-icon modal-close" data-close="auth-modal">✕</button>
       </div>
-      <p class="modal-desc">Tell us a bit about your JEE prep so we can save your profile.</p>
-      <form id="profile-form" class="funky-form">
+
+      <button type="button" id="btn-google-login" class="btn-secondary" style="width:100%;background:#FFFFFF;color:#0F172A;margin-bottom:12px;">
+        🔵 Continue with Google
+      </button>
+
+      <div class="or-divider"><span>OR WITH EMAIL</span></div>
+
+      <form id="auth-form" class="funky-form" style="margin-top:12px;">
         <label>
-          <span>Full Name *</span>
-          <input type="text" id="prof-name" placeholder="e.g. Prem Sharma" required />
+          <span>Email *</span>
+          <input type="email" id="auth-email" placeholder="prem@gmail.com" required />
         </label>
+        <label>
+          <span id="auth-pass-label">Password *</span>
+          <input type="password" id="auth-password" placeholder="At least 6 characters" minlength="6" required />
+        </label>
+        <div id="signup-otp-box" class="funky-form hidden">
+          <label>
+            <span>6-Digit Verification Code from Gmail *</span>
+            <input type="text" id="signup-otp-input" placeholder="Enter 6-digit code" maxlength="8" inputmode="numeric" />
+          </label>
+          <button type="button" id="btn-verify-signup-otp" class="btn-primary">✅ Verify & Continue</button>
+        </div>
+        <div id="auth-msg" class="auth-msg hidden"></div>
+        <button type="submit" id="auth-submit-btn" class="btn-primary">🚀 Log In</button>
+      </form>
+
+      <div style="margin-top:12px;text-align:center;font-size:0.82rem;color:var(--ink-muted);">
+        <span id="auth-switch-text">Don't have an account?</span>
+        <button type="button" id="btn-switch-auth-mode" class="link-btn">Create Account</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PROFILE ONBOARDING / EDIT MODAL -->
+  <div id="profile-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+    <div class="modal-card" style="max-width:480px;max-height:90vh;overflow-y:auto;">
+      <div class="modal-header">
+        <h2 id="profile-modal-title">🎓 Set Up Your Profile</h2>
+        <button class="btn-icon modal-close hidden" id="btn-close-profile" data-close="profile-modal">✕</button>
+      </div>
+      <p class="modal-desc" id="profile-modal-desc">Complete your profile to personalize RankRush and connect with friends.</p>
+      <form id="profile-form" class="funky-form">
+        <div>
+          <span style="display:block;font-size:0.82rem;font-weight:600;color:var(--ink-muted);margin-bottom:6px;">Choose Avatar *</span>
+          <div id="avatar-picker" class="avatar-grid"></div>
+        </div>
+        <div class="form-row">
+          <label>
+            <span>Full Name *</span>
+            <input type="text" id="prof-name" placeholder="e.g. Prem Sharma" required />
+          </label>
+          <label>
+            <span>Unique Username *</span>
+            <input type="text" id="prof-username" placeholder="e.g. prem_iit26" pattern="[a-zA-Z0-9_]{3,20}" title="3-20 letters, numbers, or underscores" required />
+          </label>
+        </div>
         <div class="form-row">
           <label>
             <span>Class *</span>
@@ -208,10 +284,10 @@
             </select>
           </label>
           <label id="prof-schooling-wrap">
-            <span>Schooling *</span>
+            <span>Schooling Status *</span>
             <select id="prof-schooling">
               <option value="school_going">School Going</option>
-              <option value="dummy">Dummy</option>
+              <option value="dummy">Dummy School</option>
             </select>
           </label>
         </div>
@@ -222,39 +298,106 @@
             <option value="offline">Offline Coaching</option>
           </select>
         </label>
-        <button type="submit" class="btn-primary">💾 Save Profile</button>
+        <div>
+          <span style="display:block;font-size:0.82rem;font-weight:600;color:var(--ink-muted);margin-bottom:6px;">Profile Tags (pick up to 3) *</span>
+          <div id="tag-picker" class="tag-picker"></div>
+        </div>
+        <div id="prof-msg" class="auth-msg hidden"></div>
+        <button type="submit" class="btn-primary">Continue →</button>
       </form>
     </div>
   </div>
 
-  <!-- THEME PICKER MODAL -->
-  <div id="theme-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="theme-modal-title">
-    <div class="modal-card" style="max-width:560px;">
+  <!-- STUDY CIRCLE / FRIENDS MODAL -->
+  <div id="friends-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="friends-modal-title">
+    <div class="modal-card" style="max-width:480px;max-height:88vh;overflow-y:auto;">
       <div class="modal-header">
-        <h2 id="theme-modal-title">🎨 Choose Your Vibe</h2>
-        <button class="btn-icon modal-close" data-close="theme-modal">✕</button>
+        <h2 id="friends-modal-title">👥 Study Circle</h2>
+        <button class="btn-icon modal-close" data-close="friends-modal">✕</button>
       </div>
-      <p class="modal-desc">Pick from 8 custom interface themes. Your choice is saved automatically!</p>
-      <div id="theme-grid" class="theme-grid"></div>
+      <form id="add-friend-form" style="display:flex;gap:8px;margin-bottom:14px;">
+        <input type="text" id="friend-username-input" class="search-input" placeholder="Enter friend's @username..." required />
+        <button type="submit" class="btn-primary" style="white-space:nowrap;">+ Add Friend</button>
+      </form>
+      <div id="friend-msg" class="auth-msg hidden" style="margin-bottom:12px;"></div>
+      <div id="friends-list" class="test-list"></div>
     </div>
   </div>
 
-  <!-- BACKUP MODAL -->
-  <div id="backup-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="backup-title">
-    <div class="modal-card">
+  <!-- PREFERENCES & PRIVACY (SETTINGS) MODAL -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-card" style="max-width:540px;max-height:90vh;overflow-y:auto;">
       <div class="modal-header">
-        <h2 id="backup-title">💾 Backup & Restore Data</h2>
-        <button class="btn-icon modal-close" data-close="backup-modal">✕</button>
+        <h2 id="settings-modal-title">⚙️ Preferences & Privacy</h2>
+        <button class="btn-icon modal-close" data-close="settings-modal">✕</button>
       </div>
-      <p class="modal-desc">Your syllabus progress, lecture counts, test calendar, and study timer history are saved automatically in your browser. Export a JSON file anytime to keep a safe copy!</p>
-      <div class="modal-actions-col">
-        <button id="btn-export-json" class="btn-primary">⬇️ Export Progress (.json)</button>
+
+      <div class="setting-row">
+        <div>
+          <strong>Public Profile</strong>
+          <div style="font-size:0.78rem;color:var(--ink-muted);">When Public, friends can view your study stats & streak.</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="toggle-public-profile" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <h3 style="font-size:0.9rem;margin:14px 0 8px;">🎨 Appearance Theme</h3>
+      <div id="theme-grid" class="theme-grid"></div>
+
+      <h3 style="font-size:0.9rem;margin:16px 0 8px;">💾 Local Backup</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="btn-export-json" class="btn-secondary">⬇️ Export JSON</button>
         <label class="btn-secondary file-label">
-          ⬆️ Import Progress (.json)
+          ⬆️ Import JSON
           <input type="file" id="input-import-json" accept=".json,application/json" hidden />
         </label>
-        <button id="btn-reset-all" class="btn-danger">🗑️ Reset All Data</button>
+        <button id="btn-reset-all" class="btn-danger">🗑️ Reset Data</button>
       </div>
+    </div>
+  </div>
+
+  <!-- QUICK START GUIDE MODAL -->
+  <div id="guide-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal-card" style="max-width:480px;">
+      <div class="modal-header">
+        <h2 id="guide-modal-title">📘 Quick Start Guide</h2>
+        <button class="btn-icon modal-close" data-close="guide-modal">✕</button>
+      </div>
+      <div class="guide-steps">
+        <p><strong>1. Class 11th & 12th Syllabus:</strong> Check off <em>Notes, DPP, Module, Mock</em> and update watched/total lectures for every chapter. Use the <strong>🔥 High-Yield</strong> filter to prioritize top-weightage topics.</p>
+        <p><strong>2. 40-Minute Daily Streak:</strong> Study for at least <strong>40 minutes</strong> per day using the Focus Timer (or offline log) to build and maintain your 🔥 streak.</p>
+        <p><strong>3. Test Calendar:</strong> Click any date to schedule coaching tests or full mocks and track countdowns.</p>
+        <p><strong>4. Study Circle:</strong> Add friends by their <code>@username</code> and compare streaks if their profile is set to Public.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHARE FEEDBACK / REVIEW MODAL -->
+  <div id="review-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="review-modal-title">
+    <div class="modal-card" style="max-width:430px;">
+      <div class="modal-header">
+        <h2 id="review-modal-title">⭐ Share Feedback</h2>
+        <button class="btn-icon modal-close" data-close="review-modal">✕</button>
+      </div>
+      <form id="review-form" class="funky-form">
+        <label>
+          <span>Rating *</span>
+          <select id="review-rating">
+            <option value="5">⭐⭐⭐⭐⭐ (5/5 — Love it!)</option>
+            <option value="4">⭐⭐⭐⭐ (4/5 — Great)</option>
+            <option value="3">⭐⭐⭐ (3/5 — Good)</option>
+            <option value="2">⭐⭐ (2/5 — Needs work)</option>
+            <option value="1">⭐ (1/5 — Poor)</option>
+          </select>
+        </label>
+        <label>
+          <span>Your Review *</span>
+          <input type="text" id="review-comment" placeholder="What do you like or want improved?" required />
+        </label>
+        <button type="submit" class="btn-primary">🚀 Submit Feedback</button>
+      </form>
     </div>
   </div>
 
