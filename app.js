@@ -113,7 +113,7 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
         return {
-          theme: "light",
+          theme: "midnight",
           syllabus: buildDefaultSyllabus(),
           tests: [],
           studyLogs: {}
@@ -124,11 +124,11 @@
       else backfillWeightages(parsed.syllabus);
       if (!parsed.tests) parsed.tests = [];
       if (!parsed.studyLogs) parsed.studyLogs = {};
-      if (!parsed.theme) parsed.theme = "light";
+      if (!parsed.theme) parsed.theme = "midnight";
       return parsed;
     } catch {
       return {
-        theme: "light",
+        theme: "midnight",
         syllabus: buildDefaultSyllabus(),
         tests: [],
         studyLogs: {}
@@ -528,34 +528,55 @@
       .slice(0, 4);
 
     const renderSubjRow = (cls, subj, label, colorVar, stats) => `
-      <div style="margin-bottom:12px;">
-        <div style="display:flex;justify-content:space-between;font-weight:800;font-size:0.9rem;margin-bottom:4px;">
+      <div class="subj-row-bar" style="border-left-color:var(${colorVar});cursor:pointer;" data-jump-cls="${cls}" data-jump-subj="${subj}">
+        <div style="display:flex;justify-content:space-between;font-weight:600;font-size:0.86rem;margin-bottom:6px;">
           <span>${label}</span>
-          <span style="font-family:var(--font-mono)">${stats.overallPct}% (${stats.watchedLec}/${stats.totalLec} lec)</span>
+          <span style="font-variant-numeric:tabular-nums;color:var(--ink-muted);">${stats.overallPct}% • ${stats.watchedLec}/${stats.totalLec} lec</span>
         </div>
-        <div class="progress-track" style="height:16px;cursor:pointer;" data-jump-cls="${cls}" data-jump-subj="${subj}">
+        <div class="progress-track">
           <div class="progress-fill" style="width:${stats.overallPct}%;background:var(${colorVar});"></div>
         </div>
       </div>
     `;
 
+    const r = 38;
+    const circ = 2 * Math.PI * r;
+    const dashOffset = circ - (totalOverall / 100) * circ;
+
     return `
-      <div class="subj-summary">
-        <div class="stat-box" style="background:var(--yellow);color:#18181B;">
-          <div class="label" style="color:#18181B;">Overall JEE Readiness</div>
-          <div class="val">${totalOverall}%</div>
+      <div class="grid-2" style="margin-bottom:16px;">
+        <div class="card donut-wrap">
+          <svg class="donut-svg" viewBox="0 0 96 96">
+            <circle cx="48" cy="48" r="${r}" fill="none" stroke="var(--surface-alt)" stroke-width="9" />
+            <circle cx="48" cy="48" r="${r}" fill="none" stroke="var(--green)" stroke-width="9"
+              stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${dashOffset}"
+              transform="rotate(-90 48 48)" />
+            <text x="48" y="53" text-anchor="middle" class="donut-pct">${totalOverall}%</text>
+          </svg>
+          <div>
+            <div style="font-size:0.72rem;font-weight:600;letter-spacing:0.05em;color:var(--ink-muted);text-transform:uppercase;">Overall JEE Readiness</div>
+            <div style="font-size:1.35rem;font-weight:800;margin:2px 0 4px;">${totalOverall}% Complete</div>
+            <div style="font-size:0.8rem;color:var(--ink-muted);">11th: <strong>${s11.overall}%</strong> &nbsp;•&nbsp; 12th: <strong>${s12.overall}%</strong></div>
+          </div>
         </div>
-        <div class="stat-box">
-          <div class="label">Class 11th Progress</div>
-          <div class="val">${s11.overall}%</div>
-        </div>
-        <div class="stat-box">
-          <div class="label">Class 12th Progress</div>
-          <div class="val">${s12.overall}%</div>
-        </div>
-        <div class="stat-box">
-          <div class="label">Upcoming Tests</div>
-          <div class="val">${state.tests.filter(t => !t.done && t.date >= today).length}</div>
+
+        <div class="subj-summary" style="grid-template-columns:1fr 1fr;margin-bottom:0;">
+          <div class="stat-box">
+            <div class="label">Class 11th</div>
+            <div class="val">${s11.overall}%</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">Class 12th</div>
+            <div class="val">${s12.overall}%</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">Upcoming Tests</div>
+            <div class="val">${state.tests.filter(t => !t.done && t.date >= today).length}</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">Study Streak</div>
+            <div class="val" style="color:var(--orange);">🔥 ${computeStreak()}d</div>
+          </div>
         </div>
       </div>
 
@@ -739,8 +760,8 @@
                     </div>
                     <div class="progress-track">
                       <div class="progress-fill ${fillClass}" style="width:${pct}%;"></div>
-                      <span class="progress-pct">${pct}% (${watched}/${total})</span>
                     </div>
+                    <div class="progress-pct">${pct}% (${watched}/${total} lectures)</div>
                   </div>
                 </div>
               `;
@@ -1206,14 +1227,15 @@
   }
 
   const THEMES = [
-    { id: "light", name: "🍋 Pop Cream", colors: ["#FFFBF2", "#FFE600", "#00E5FF", "#FF4D8D"] },
-    { id: "dark", name: "🌙 Neon Night", colors: ["#12111A", "#FFE600", "#00E5FF", "#FF4D8D"] },
-    { id: "cyberpunk", name: "⚡ Cyber Arcade", colors: ["#090514", "#B8FF00", "#00F5D4", "#FF2A85"] },
-    { id: "matcha", name: "🍵 Matcha Mint", colors: ["#EFF7F0", "#E9FF70", "#72EFDD", "#FF85A1"] },
-    { id: "sunset", name: "🌅 Retro Sunset", colors: ["#FFF1E6", "#FFD166", "#4CC9F0", "#FF4D6D"] },
-    { id: "ocean", name: "🌊 Deep Ocean", colors: ["#071926", "#FFD166", "#00E5FF", "#FF6B6B"] },
-    { id: "lavender", name: "🔮 Cosmic Lavender", colors: ["#F6F0FF", "#FFE66D", "#56CFE1", "#FF5D8F"] },
-    { id: "coffee", name: "☕ Mocha Focus", colors: ["#F7F1E5", "#F2CC8F", "#81B29A", "#E07A5F"] }
+    { id: "midnight", name: "🌌 Midnight Study", colors: ["#070B14", "#60A5FA", "#22C57E", "#8B7CF6"] },
+    { id: "light", name: "☀️ Crisp Light", colors: ["#F8FAFC", "#2563EB", "#22C57E", "#8B7CF6"] },
+    { id: "dark", name: "🌙 Obsidian", colors: ["#09090B", "#60A5FA", "#22C57E", "#F46CA3"] },
+    { id: "cyberpunk", name: "⚡ Cyber Arcade", colors: ["#080412", "#00F5D4", "#FF2A85", "#B8FF00"] },
+    { id: "matcha", name: "🍵 Matcha Dark", colors: ["#09130D", "#34D399", "#38BDF8", "#A3E635"] },
+    { id: "sunset", name: "🌅 Dusk Amber", colors: ["#160B0B", "#FB923C", "#FB7185", "#FBBF24"] },
+    { id: "ocean", name: "🌊 Deep Ocean", colors: ["#05131E", "#38BDF8", "#22C57E", "#F46CA3"] },
+    { id: "lavender", name: "🔮 Cosmic Violet", colors: ["#100B1C", "#A78BFA", "#5B9BF8", "#F46CA3"] },
+    { id: "coffee", name: "☕ Espresso", colors: ["#14100D", "#F59E0B", "#22C57E", "#F46CA3"] }
   ];
 
   function applyTheme(theme) {
