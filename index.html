@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>RankRush ⚡ — JEE 11th & 12th Prep Tracker</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="icon" type="image/png" href="icon-512.png" />
+  <link rel="apple-touch-icon" href="icon-512.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#FFE600" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- TOP BAR -->
+    <header class="topbar">
+      <div class="brand-wrap">
+        <div class="logo-badge">⚡</div>
+        <div>
+          <h1 class="brand-title">RankRush <span class="pill-tag">JEE 11+12</span></h1>
+          <p class="brand-sub">Syllabus • Lectures • Tests • Focus Stats</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="topbar-pills">
+          <div class="mini-stat" title="Consecutive days with logged study time">
+            <span class="mini-icon">🔥</span>
+            <div>
+              <span class="mini-label">STREAK</span>
+              <strong id="hdr-streak">0d</strong>
+            </div>
+          </div>
+          <div class="mini-stat" title="Total study time logged today">
+            <span class="mini-icon">⏱️</span>
+            <div>
+              <span class="mini-label">TODAY</span>
+              <strong id="hdr-today">0m</strong>
+            </div>
+          </div>
+          <div class="mini-stat" title="Next scheduled test">
+            <span class="mini-icon">📅</span>
+            <div>
+              <span class="mini-label">TEST</span>
+              <strong id="hdr-next-test">None</strong>
+            </div>
+          </div>
+        </div>
+        <div class="topbar-btns">
+          <button id="btn-auth" class="btn-chip" title="Sign in or sync to cloud">🔐 <span id="auth-btn-label">Login</span></button>
+          <button id="btn-theme-picker" class="btn-chip btn-yellow" title="Choose interface theme">🎨 <span class="hide-xs">Themes</span></button>
+          <button id="btn-backup" class="btn-chip" title="Export or Import your progress">💾 <span class="hide-xs">Backup</span></button>
+        </div>
+      </div>
+    </header>
+
+    <!-- MOTIVATIONAL QUOTE BANNER -->
+    <section class="quote-banner" aria-label="Daily Motivation">
+      <div class="quote-sticker">DAILY FUEL 🚀</div>
+      <div class="quote-body">
+        <p id="quote-text" class="quote-text">"Loading inspiration..."</p>
+        <span id="quote-author" class="quote-author">— ...</span>
+      </div>
+      <button id="btn-new-quote" class="btn-chip btn-yellow" title="Shuffle quote">🎲 New Quote</button>
+    </section>
+
+    <!-- MAIN NAVIGATION -->
+    <nav class="main-nav" aria-label="Primary Navigation">
+      <button class="nav-tab active" data-view="dashboard"><span class="nav-ico">🏠</span><span class="nav-lbl">Home</span></button>
+      <button class="nav-tab" data-view="class11"><span class="nav-ico">📘</span><span class="nav-lbl">11th</span></button>
+      <button class="nav-tab" data-view="class12"><span class="nav-ico">⚡</span><span class="nav-lbl">12th</span></button>
+      <button class="nav-tab" data-view="calendar"><span class="nav-ico">📅</span><span class="nav-lbl">Tests</span></button>
+      <button class="nav-tab" data-view="timer"><span class="nav-ico">⏱️</span><span class="nav-lbl">Timer</span></button>
+    </nav>
+
+    <!-- MAIN CONTENT AREA -->
+    <main id="main-content" class="main-content">
+      <!-- Views are rendered dynamically by app.js -->
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="app-footer">
+      <div class="footer-badge">
+        Made by <strong>Prem</strong> with love ❤️
+      </div>
+      <div class="footer-note">
+        All data saved locally in your browser • Keep grinding, future IITian! 🎯
+      </div>
+    </footer>
+  </div>
+
+  <!-- AUTH / LOGIN MODAL -->
+  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal-card" style="max-width:430px;">
+      <div class="modal-header">
+        <h2 id="auth-modal-title">🔐 Cloud Sync Account</h2>
+        <button class="btn-icon modal-close" data-close="auth-modal">✕</button>
+      </div>
+      <div id="auth-signed-out-view">
+        <div class="auth-tabs">
+          <button type="button" class="mode-btn active" id="tab-signin">Sign In</button>
+          <button type="button" class="mode-btn" id="tab-signup">Create Account</button>
+        </div>
+        <form id="auth-form" class="funky-form" style="margin-top:12px;">
+          <label>
+            <span>Email *</span>
+            <input type="email" id="auth-email" placeholder="prem@example.com" required />
+          </label>
+          <label>
+            <span>Password *</span>
+            <input type="password" id="auth-password" placeholder="At least 6 characters" minlength="6" required />
+          </label>
+          <div id="auth-msg" class="auth-msg hidden"></div>
+          <button type="submit" id="auth-submit-btn" class="btn-primary">🚀 Sign In & Sync</button>
+          <button type="button" id="btn-continue-offline" class="btn-sm" style="text-align:center;">Continue Offline (Local Only)</button>
+        </form>
+      </div>
+      <div id="auth-signed-in-view" class="hidden">
+        <p class="modal-desc">Signed in as <strong id="auth-user-email">...</strong></p>
+        <p class="modal-desc" id="auth-sync-status">☁️ Your progress is synced to Supabase Cloud.</p>
+        <div class="modal-actions-col">
+          <button id="btn-sync-now" class="btn-secondary">🔄 Sync Now</button>
+          <button id="btn-signout" class="btn-danger">🚪 Sign Out</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- THEME PICKER MODAL -->
+  <div id="theme-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="theme-modal-title">
+    <div class="modal-card" style="max-width:560px;">
+      <div class="modal-header">
+        <h2 id="theme-modal-title">🎨 Choose Your Vibe</h2>
+        <button class="btn-icon modal-close" data-close="theme-modal">✕</button>
+      </div>
+      <p class="modal-desc">Pick from 8 custom interface themes. Your choice is saved automatically!</p>
+      <div id="theme-grid" class="theme-grid"></div>
+    </div>
+  </div>
+
+  <!-- BACKUP MODAL -->
+  <div id="backup-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="backup-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="backup-title">💾 Backup & Restore Data</h2>
+        <button class="btn-icon modal-close" data-close="backup-modal">✕</button>
+      </div>
+      <p class="modal-desc">Your syllabus progress, lecture counts, test calendar, and study timer history are saved automatically in your browser. Export a JSON file anytime to keep a safe copy!</p>
+      <div class="modal-actions-col">
+        <button id="btn-export-json" class="btn-primary">⬇️ Export Progress (.json)</button>
+        <label class="btn-secondary file-label">
+          ⬆️ Import Progress (.json)
+          <input type="file" id="input-import-json" accept=".json,application/json" hidden />
+        </label>
+        <button id="btn-reset-all" class="btn-danger">🗑️ Reset All Data</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TEST EVENT MODAL -->
+  <div id="test-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="test-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="test-modal-title">📅 Schedule a Test</h2>
+        <button class="btn-icon modal-close" data-close="test-modal">✕</button>
+      </div>
+      <form id="test-form" class="funky-form">
+        <label>
+          <span>Test Name *</span>
+          <input type="text" id="test-name-input" placeholder="e.g. Allen Major Test 4 / Mock #12" required />
+        </label>
+        <div class="form-row">
+          <label>
+            <span>Date *</span>
+            <input type="date" id="test-date-input" required />
+          </label>
+          <label>
+            <span>Type</span>
+            <select id="test-type-input">
+              <option value="Full Syllabus">Full Syllabus</option>
+              <option value="Part Test">Part Test</option>
+              <option value="Physics">Physics</option>
+              <option value="Chemistry">Chemistry</option>
+              <option value="Maths">Maths</option>
+              <option value="JEE Main Mock">JEE Main Mock</option>
+              <option value="JEE Adv Mock">JEE Adv Mock</option>
+            </select>
+          </label>
+        </div>
+        <label>
+          <span>Syllabus / Notes (optional)</span>
+          <input type="text" id="test-notes-input" placeholder="e.g. Rotational Motion + GOC + Circles" />
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="btn-primary">✅ Save Test</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CUSTOM CHAPTER MODAL -->
+  <div id="chapter-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="chapter-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="chapter-modal-title">➕ Add Custom Chapter</h2>
+        <button class="btn-icon modal-close" data-close="chapter-modal">✕</button>
+      </div>
+      <form id="chapter-form" class="funky-form">
+        <label>
+          <span>Chapter Name *</span>
+          <input type="text" id="custom-chap-name" placeholder="e.g. Coaching Extra Sheet / Revision" required />
+        </label>
+        <label>
+          <span>Total Lectures</span>
+          <input type="number" id="custom-chap-lectures" min="0" max="200" value="10" />
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="btn-primary">🚀 Add Chapter</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="syllabus.js"></script>
+  <script src="quotes.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
