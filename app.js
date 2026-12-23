@@ -211,8 +211,15 @@
       try {
         await saveProfileToCloud(user, JSON.parse(pendingRaw));
       } catch {}
-    } else if (user.user_metadata && user.user_metadata.full_name) {
+    } else if (user.user_metadata && user.user_metadata.student_class) {
       await saveProfileToCloud(user, user.user_metadata);
+    } else {
+      // First-time Google or OTP user: prompt to complete profile
+      const profNameInp = document.getElementById("prof-name");
+      if (profNameInp && user.user_metadata?.full_name) {
+        profNameInp.value = user.user_metadata.full_name;
+      }
+      document.getElementById("profile-modal").classList.remove("hidden");
     }
 
     // 2. Load or push user_progress
@@ -1256,6 +1263,9 @@
 
     const tabSignIn = document.getElementById("tab-signin");
     const tabSignUp = document.getElementById("tab-signup");
+    const tabOtp = document.getElementById("tab-otp");
+    const authFormEl = document.getElementById("auth-form");
+    const otpPanelEl = document.getElementById("auth-otp-panel");
     const authSubmitBtn = document.getElementById("auth-submit-btn");
     const authMsg = document.getElementById("auth-msg");
     const signupFields = document.getElementById("signup-profile-fields");
@@ -1275,15 +1285,107 @@
       authMode = mode;
       tabSignIn.classList.toggle("active", mode === "signin");
       tabSignUp.classList.toggle("active", mode === "signup");
-      signupFields.classList.toggle("hidden", mode !== "signup");
-      authNameInput.required = mode === "signup";
-      authSubmitBtn.textContent = mode === "signin" ? "🚀 Sign In & Sync" : "✨ Create Account";
-      authMsg.classList.add("hidden");
-      toggleSchoolingVisibility();
+      tabOtp.classList.toggle("active", mode === "otp");
+
+      if (mode === "otp") {
+        authFormEl.classList.add("hidden");
+        otpPanelEl.classList.remove("hidden");
+      } else {
+        otpPanelEl.classList.add("hidden");
+        authFormEl.classList.remove("hidden");
+        signupFields.classList.toggle("hidden", mode !== "signup");
+        authNameInput.required = mode === "signup";
+        authSubmitBtn.textContent = mode === "signin" ? "🚀 Sign In & Sync" : "✨ Create Account";
+        authMsg.classList.add("hidden");
+        toggleSchoolingVisibility();
+      }
     };
 
     tabSignIn.addEventListener("click", () => setAuthMode("signin"));
     tabSignUp.addEventListener("click", () => setAuthMode("signup"));
+    tabOtp.addEventListener("click", () => setAuthMode("otp"));
+
+    // Google OAuth Login
+    document.getElementById("btn-google-login").addEventListener("click", async () => {
+      if (!sb) return;
+      const { error } = await sb.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.origin }
+      });
+      if (error) toast(`❌ Google Login: ${error.message}`);
+    });
+
+    // Email 6-Digit OTP Login
+    const otpMsg = document.getElementById("otp-msg");
+    document.getElementById("btn-send-otp").addEventListener("click", async () => {
+      if (!sb) return;
+      const email = document.getElementById("otp-email").value.trim();
+      if (!email) {
+        otpMsg.classList.remove("hidden", "success");
+        otpMsg.classList.add("error");
+        otpMsg.textContent = "Please enter your Gmail / email first.";
+        return;
+      }
+      otpMsg.classList.remove("hidden", "error", "success");
+      otpMsg.textContent = "⏳ Sending 6-digit code...";
+      const { error } = await sb.auth.signInWithOtp({
+        email,
+        options: { shouldCreateUser: true }
+      });
+      if (error) {
+        otpMsg.classList.add("error");
+        otpMsg.textContent = error.message;
+        return;
+      }
+      otpMsg.classList.add("success");
+      otpMsg.textContent = "✅ Code sent! Check your Gmail and enter the 6-digit code below.";
+      document.getElementById("otp-verify-box").classList.remove("hidden");
+    });
+
+    document.getElementById("btn-verify-otp").addEventListener("click", async () => {
+      if (!sb) return;
+      const email = document.getElementById("otp-email").value.trim();
+      const token = document.getElementById("otp-code").value.trim();
+      if (!token) return;
+      otpMsg.classList.remove("hidden", "error", "success");
+      otpMsg.textContent = "⏳ Verifying code...";
+      const { data, error } = await sb.auth.verifyOtp({
+        email,
+        token,
+        type: "email"
+      });
+      if (error) {
+        otpMsg.classList.add("error");
+        otpMsg.textContent = error.message;
+        return;
+      }
+      currentUser = data.user;
+      updateAuthUI();
+      document.getElementById("auth-modal").classList.add("hidden");
+      await loadFromCloud(currentUser);
+      toast(`👋 Signed in as ${currentUser.email}!`);
+    });
+
+    // Complete Profile Modal (for first-time Google / OTP users)
+    const profClassSel = document.getElementById("prof-class");
+    const profSchoolWrap = document.getElementById("prof-schooling-wrap");
+    profClassSel.addEventListener("change", () => {
+      profSchoolWrap.classList.toggle("hidden", profClassSel.value === "dropper");
+    });
+    document.getElementById("profile-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentUser) return;
+      const fullName = document.getElementById("prof-name").value.trim();
+      if (!fullName) return;
+      await saveProfileToCloud(currentUser, {
+        full_name: fullName,
+        student_class: profClassSel.value,
+        schooling_type: profClassSel.value === "dropper" ? null : document.getElementById("prof-schooling").value,
+        coaching_mode: document.getElementById("prof-coaching").value
+      });
+      document.getElementById("profile-modal").classList.add("hidden");
+      toast(`🎉 Profile saved, ${fullName}!`);
+    });
     document.getElementById("btn-continue-offline").addEventListener("click", () => {
       document.getElementById("auth-modal").classList.add("hidden");
     });
