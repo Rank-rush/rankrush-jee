@@ -80,7 +80,7 @@
       <div class="brand-wrap">
         <div class="logo-badge"><img src="logo.jpg" alt="RankRush" class="logo-img" /></div>
         <div>
-          <h1 class="brand-title">RankRush <span class="pill-tag">JEE 11+12</span></h1>
+          <h1 class="brand-title">RankRush <span class="pill-tag" id="hdr-stream-badge">JEE 11+12</span></h1>
           <div class="brand-tagline">Stop procrastinating. Start climbing.</div>
         </div>
       </div>
@@ -291,13 +291,22 @@
             </select>
           </label>
         </div>
-        <label>
-          <span>Coaching Mode *</span>
-          <select id="prof-coaching">
-            <option value="online">Online Coaching</option>
-            <option value="offline">Offline Coaching</option>
-          </select>
-        </label>
+        <div class="form-row">
+          <label>
+            <span>Exam Stream *</span>
+            <select id="prof-stream">
+              <option value="jee">JEE (PCM)</option>
+              <option value="neet">NEET (PCBZ)</option>
+            </select>
+          </label>
+          <label>
+            <span>Coaching Mode *</span>
+            <select id="prof-coaching">
+              <option value="online">Online Coaching</option>
+              <option value="offline">Offline Coaching</option>
+            </select>
+          </label>
+        </div>
         <div>
           <span style="display:block;font-size:0.82rem;font-weight:600;color:var(--ink-muted);margin-bottom:6px;">Profile Tags (pick up to 3) *</span>
           <div id="tag-picker" class="tag-picker"></div>
