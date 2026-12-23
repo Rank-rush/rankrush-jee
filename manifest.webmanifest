@@ -1,0 +1,28 @@
+{
+  "name": "RankRush — JEE 11th & 12th Prep Tracker",
+  "short_name": "RankRush",
+  "description": "Funky JEE 11th & 12th syllabus, lecture progress, test calendar, and focus timer tracker. Made by Prem with love.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FFFBF2",
+  "theme_color": "#FFE600",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
