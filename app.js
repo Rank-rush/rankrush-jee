@@ -1366,12 +1366,42 @@
       toast(`👋 Signed in as ${currentUser.email}!`);
     });
 
-    // Complete Profile Modal (for first-time Google / OTP users)
+    // Complete Profile / Edit Profile Modal (for Google / OTP & all signed-in users)
     const profClassSel = document.getElementById("prof-class");
     const profSchoolWrap = document.getElementById("prof-schooling-wrap");
-    profClassSel.addEventListener("change", () => {
+    const syncProfSchoolVis = () => {
       profSchoolWrap.classList.toggle("hidden", profClassSel.value === "dropper");
+    };
+    profClassSel.addEventListener("change", syncProfSchoolVis);
+
+    const openProfileModal = () => {
+      const nameInp = document.getElementById("prof-name");
+      const schoolSel = document.getElementById("prof-schooling");
+      const coachSel = document.getElementById("prof-coaching");
+      const titleEl = document.getElementById("profile-modal-title");
+
+      if (currentProfile) {
+        if (titleEl) titleEl.textContent = "✏️ Edit Your Profile";
+        nameInp.value = currentProfile.full_name || "";
+        profClassSel.value = currentProfile.student_class || "11";
+        if (currentProfile.schooling_type) schoolSel.value = currentProfile.schooling_type;
+        coachSel.value = currentProfile.coaching_mode || "online";
+      } else {
+        if (titleEl) titleEl.textContent = "🎓 Complete Your Profile";
+        nameInp.value = currentUser?.user_metadata?.full_name || "";
+        profClassSel.value = "11";
+        schoolSel.value = "school_going";
+        coachSel.value = "online";
+      }
+      syncProfSchoolVis();
+      document.getElementById("profile-modal").classList.remove("hidden");
+    };
+
+    document.getElementById("btn-edit-profile").addEventListener("click", () => {
+      document.getElementById("auth-modal").classList.add("hidden");
+      openProfileModal();
     });
+
     document.getElementById("profile-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!currentUser) return;
