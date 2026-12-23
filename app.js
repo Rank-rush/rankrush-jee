@@ -4,15 +4,34 @@
 
 (function () {
   const STORAGE_KEY = "rankrush_jee_v1";
+  const STREAK_MIN_SEC = 40 * 60; // 40 minutes daily minimum for streak
   const SUPABASE_URL = "https://ihcsuzzkryfjtftctrrb.supabase.co";
   const SUPABASE_KEY = "sb_publishable_LgUqqGQcw9kzZfU70-tA9A_Z2TqoSaN";
   const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
+  const AVATARS = [
+    { id: "bolt", icon: "⚡" },
+    { id: "rocket", icon: "🚀" },
+    { id: "owl", icon: "🦉" },
+    { id: "atom", icon: "⚛️" },
+    { id: "fox", icon: "🦊" },
+    { id: "robot", icon: "🤖" },
+    { id: "crown", icon: "👑" },
+    { id: "target", icon: "🎯" }
+  ];
+
+  const PROFILE_TAGS = [
+    "JEE Aspirant", "Night Owl", "Early Bird", "Physics Lover",
+    "Organic Pro", "Mathlete", "Mock Grinder", "IIT Dreamer"
+  ];
+
   let currentUser = null;
   let currentProfile = null;
   let authMode = "signin"; // signin | signup
+  let selectedAvatar = "bolt";
+  let selectedTags = ["JEE Aspirant"];
   let syncTimeout = null;
-  const PENDING_PROFILE_KEY = "rankrush_pending_profile";
+  let incomingRequests = [];
 
   // ---------- HELPERS ----------
   const todayISO = () => {
@@ -50,13 +69,13 @@
     return `${m}m`;
   };
 
-  const toast = (msg) => {
+  const toast = (msg, durationMs = 2600) => {
     const box = document.getElementById("toast-container");
     const el = document.createElement("div");
     el.className = "toast";
     el.textContent = msg;
     box.appendChild(el);
-    setTimeout(() => el.remove(), 2600);
+    setTimeout(() => el.remove(), durationMs);
   };
 
   // ---------- STATE INIT ----------
@@ -150,34 +169,48 @@
     syncTimeout = setTimeout(() => syncToCloud(false), 800);
   }
 
+  function getStatsSummary() {
+    const todaySec = (state.studyLogs[todayISO()]?.totalSeconds || 0) + timerState.unsavedSec;
+    const totalSec = Object.values(state.studyLogs || {}).reduce((acc, l) => acc + (l.totalSeconds || 0), 0) + timerState.unsavedSec;
+    return {
+      streak: computeStreak(),
+      todayMinutes: Math.floor(todaySec / 60),
+      totalHours: Math.round((totalSec / 3600) * 10) / 10
+    };
+  }
+
   async function syncToCloud(showToast) {
     if (!sb || !currentUser) return;
-    const statusEl = document.getElementById("auth-sync-status");
-    if (statusEl) statusEl.textContent = "⏳ Syncing...";
     const { error } = await sb
       .from("user_progress")
       .upsert(
         { user_id: currentUser.id, data: state, updated_at: new Date().toISOString() },
         { onConflict: "user_id" }
       );
-    if (error) {
-      if (statusEl) statusEl.textContent = `❌ Sync error: ${error.message}`;
-      if (showToast) toast("❌ Cloud sync failed");
-    } else {
-      if (statusEl) statusEl.textContent = `☁️ Synced at ${new Date().toLocaleTimeString()}`;
-      if (showToast) toast("☁️ Progress synced to Supabase!");
+    if (currentProfile) {
+      await sb
+        .from("user_profiles")
+        .update({ stats_summary: getStatsSummary(), updated_at: new Date().toISOString() })
+        .eq("user_id", currentUser.id);
     }
+    if (error && showToast) toast("❌ Cloud sync failed");
+    else if (showToast) toast("☁️ Progress synced to cloud!");
   }
 
   async function saveProfileToCloud(user, profile) {
-    if (!sb || !user || !profile) return;
+    if (!sb || !user || !profile) return { error: { message: "Not signed in" } };
     const row = {
       user_id: user.id,
       email: user.email,
       full_name: profile.full_name,
+      username: profile.username,
+      avatar_id: profile.avatar_id || "bolt",
       student_class: profile.student_class,
       schooling_type: profile.student_class === "dropper" ? null : profile.schooling_type,
       coaching_mode: profile.coaching_mode,
+      tags: profile.tags || [],
+      is_public: profile.is_public !== undefined ? profile.is_public : true,
+      stats_summary: getStatsSummary(),
       updated_at: new Date().toISOString()
     };
     const { data, error } = await sb
@@ -187,113 +220,112 @@
       .single();
     if (!error && data) {
       currentProfile = data;
-      localStorage.removeItem(PENDING_PROFILE_KEY);
       updateAuthUI();
     }
+    return { data, error };
   }
 
   async function loadFromCloud(user) {
     if (!sb || !user) return;
 
-    // 1. Load or create user_profiles
-    const pendingRaw = localStorage.getItem(PENDING_PROFILE_KEY);
     const { data: profData } = await sb
       .from("user_profiles")
       .select("*")
       .eq("user_id", user.id)
       .maybeSingle();
 
-    if (profData) {
+    if (profData && profData.username) {
       currentProfile = profData;
-      localStorage.removeItem(PENDING_PROFILE_KEY);
       updateAuthUI();
-    } else if (pendingRaw) {
-      try {
-        await saveProfileToCloud(user, JSON.parse(pendingRaw));
-      } catch {}
-    } else if (user.user_metadata && user.user_metadata.student_class) {
-      await saveProfileToCloud(user, user.user_metadata);
     } else {
-      // First-time Google or OTP user: prompt to complete profile
-      const profNameInp = document.getElementById("prof-name");
-      if (profNameInp && user.user_metadata?.full_name) {
-        profNameInp.value = user.user_metadata.full_name;
-      }
-      document.getElementById("profile-modal").classList.remove("hidden");
+      openProfileModal(true);
     }
 
-    // 2. Load or push user_progress
     const { data, error } = await sb
       .from("user_progress")
       .select("data")
       .eq("user_id", user.id)
       .maybeSingle();
 
-    if (error) {
-      toast("❌ Could not load cloud data");
-      return;
-    }
-
-    if (data && data.data && data.data.syllabus) {
+    if (!error && data && data.data && data.data.syllabus) {
       state = data.data;
       backfillWeightages(state.syllabus);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      applyTheme(state.theme || "light");
+      applyTheme(state.theme || "midnight");
       render();
-      toast("☁️ Loaded your cloud progress!");
-    } else {
-      // First time user: push current local progress to cloud
+    } else if (!error) {
       await syncToCloud(false);
     }
+
+    await refreshNotifications();
+  }
+
+  function getAvatarIcon(avatarId) {
+    return (AVATARS.find((a) => a.id === avatarId) || AVATARS[0]).icon;
   }
 
   function updateAuthUI() {
-    const labelEl = document.getElementById("auth-btn-label");
-    const outView = document.getElementById("auth-signed-out-view");
-    const inView = document.getElementById("auth-signed-in-view");
-    const emailEl = document.getElementById("auth-user-email");
-    const profBox = document.getElementById("auth-profile-summary");
+    const sbAvatar = document.getElementById("sb-avatar");
+    const sbName = document.getElementById("sb-name");
+    const sbUsername = document.getElementById("sb-username");
+    const sbTags = document.getElementById("sb-tags");
+    const sbAuthAction = document.getElementById("sb-auth-action");
+    const pubToggle = document.getElementById("toggle-public-profile");
 
-    if (currentUser) {
-      const firstName = currentProfile?.full_name ? currentProfile.full_name.split(" ")[0] : "Synced";
-      if (labelEl) labelEl.textContent = firstName;
-      if (outView) outView.classList.add("hidden");
-      if (inView) inView.classList.remove("hidden");
-      if (emailEl) emailEl.textContent = currentUser.email || "User";
-
-      if (profBox && currentProfile) {
-        const clsLabel = currentProfile.student_class === "dropper"
-          ? "Dropper"
-          : `Class ${currentProfile.student_class}th`;
-        const schLabel = currentProfile.schooling_type === "dummy"
-          ? "Dummy School"
-          : currentProfile.schooling_type === "school_going"
-            ? "School Going"
-            : null;
-        const coachLabel = currentProfile.coaching_mode === "online"
-          ? "Online Coaching"
-          : "Offline Coaching";
-
-        profBox.innerHTML = `
-          <div>👤 <strong>${escapeHTML(currentProfile.full_name)}</strong></div>
-          <div>🎓 ${clsLabel}${schLabel ? ` • ${schLabel}` : ""}</div>
-          <div>💻 ${coachLabel}</div>
-        `;
-        profBox.classList.remove("hidden");
-      } else if (profBox) {
-        profBox.classList.add("hidden");
+    if (currentUser && currentProfile) {
+      if (sbAvatar) sbAvatar.textContent = getAvatarIcon(currentProfile.avatar_id);
+      if (sbName) sbName.textContent = currentProfile.full_name || "Aspirant";
+      if (sbUsername) sbUsername.textContent = `@${currentProfile.username || "user"}`;
+      if (sbTags) {
+        const tags = Array.isArray(currentProfile.tags) ? currentProfile.tags : [];
+        sbTags.innerHTML = tags.map((t) => `<span class="sb-tag-chip">${escapeHTML(t)}</span>`).join("");
       }
+      if (sbAuthAction) sbAuthAction.textContent = "🚪 Sign Out";
+      if (pubToggle) pubToggle.checked = currentProfile.is_public !== false;
+    } else if (currentUser) {
+      if (sbAvatar) sbAvatar.textContent = "⚡";
+      if (sbName) sbName.textContent = currentUser.email;
+      if (sbUsername) sbUsername.textContent = "Complete your profile";
+      if (sbTags) sbTags.innerHTML = "";
+      if (sbAuthAction) sbAuthAction.textContent = "🚪 Sign Out";
     } else {
-      if (labelEl) labelEl.textContent = "Login";
-      if (outView) outView.classList.remove("hidden");
-      if (inView) inView.classList.add("hidden");
-      if (profBox) profBox.classList.add("hidden");
+      if (sbAvatar) sbAvatar.textContent = "👤";
+      if (sbName) sbName.textContent = "Guest Aspirant";
+      if (sbUsername) sbUsername.textContent = "Progress not saved to cloud";
+      if (sbTags) sbTags.innerHTML = "";
+      if (sbAuthAction) sbAuthAction.textContent = "🔐 Log In / Sign Up";
+    }
+    syncClassVisibility();
+  }
+
+  function isClass11Only() {
+    return currentProfile && currentProfile.student_class === "11";
+  }
+
+  function syncClassVisibility() {
+    const hide12 = isClass11Only();
+    const tab12 = document.getElementById("nav-tab-12");
+    const navEl = document.querySelector(".main-nav");
+    if (tab12) tab12.classList.toggle("hidden", hide12);
+    if (navEl) navEl.classList.toggle("no-12th", hide12);
+    if (hide12 && currentView === "class12") {
+      switchNav("dashboard");
     }
   }
 
+  function showLandingPage(show) {
+    const land = document.getElementById("landing-page");
+    const shell = document.getElementById("app-shell");
+    if (land) land.classList.toggle("hidden", !show);
+    if (shell) shell.classList.toggle("hidden", show);
+  }
+
   // ---------- UI / ROUTER STATE ----------
-  let currentView = "dashboard"; // dashboard | class11 | class12 | calendar | timer
+  let currentView = "dashboard"; // dashboard | class11 | class12 | calendar | timer | leaderboard
   let currentSubject = { "11": "physics", "12": "physics" };
+  let leaderboardTab = "friends"; // friends | global
+  let lbRows = [];
+  let lbLoading = false;
   let chapterSearch = "";
   let chapterFilter = "all"; // all | high_yield | completed | progress | not_started
   let chapterSort = "default"; // default | weightage_desc
@@ -456,10 +488,9 @@
   function computeStreak() {
     let streak = 0;
     const d = new Date();
-    // Check today first; if 0 today, check starting yesterday
     const todayKey = todayISO();
-    const todaySec = state.studyLogs[todayKey]?.totalSeconds || 0;
-    if (todaySec === 0) {
+    const todaySec = (state.studyLogs[todayKey]?.totalSeconds || 0) + timerState.unsavedSec;
+    if (todaySec < STREAK_MIN_SEC) {
       d.setDate(d.getDate() - 1);
     }
     for (let i = 0; i < 3650; i++) {
@@ -467,7 +498,7 @@
       const m = String(d.getMonth() + 1).padStart(2, "0");
       const day = String(d.getDate()).padStart(2, "0");
       const key = `${y}-${m}-${day}`;
-      if ((state.studyLogs[key]?.totalSeconds || 0) > 0) {
+      if ((state.studyLogs[key]?.totalSeconds || 0) >= STREAK_MIN_SEC) {
         streak++;
         d.setDate(d.getDate() - 1);
       } else {
@@ -511,6 +542,8 @@
       main.innerHTML = renderCalendar();
     } else if (currentView === "timer") {
       main.innerHTML = renderTimerAndStats();
+    } else if (currentView === "leaderboard") {
+      main.innerHTML = renderLeaderboard();
     }
     bindDynamicEvents();
     updateTopbarStats();
@@ -519,7 +552,8 @@
   function renderDashboard() {
     const s11 = getClassStats("11");
     const s12 = getClassStats("12");
-    const totalOverall = Math.round((s11.overall + s12.overall) / 2);
+    const only11 = isClass11Only();
+    const totalOverall = only11 ? s11.overall : Math.round((s11.overall + s12.overall) / 2);
 
     const today = todayISO();
     const upcomingTests = state.tests
@@ -556,7 +590,7 @@
           <div>
             <div style="font-size:0.72rem;font-weight:600;letter-spacing:0.05em;color:var(--ink-muted);text-transform:uppercase;">Overall JEE Readiness</div>
             <div style="font-size:1.35rem;font-weight:800;margin:2px 0 4px;">${totalOverall}% Complete</div>
-            <div style="font-size:0.8rem;color:var(--ink-muted);">11th: <strong>${s11.overall}%</strong> &nbsp;•&nbsp; 12th: <strong>${s12.overall}%</strong></div>
+            <div style="font-size:0.8rem;color:var(--ink-muted);">${only11 ? `Class 11th: <strong>${s11.overall}%</strong>` : `11th: <strong>${s11.overall}%</strong> &nbsp;•&nbsp; 12th: <strong>${s12.overall}%</strong>`}</div>
           </div>
         </div>
 
@@ -565,10 +599,11 @@
             <div class="label">Class 11th</div>
             <div class="val">${s11.overall}%</div>
           </div>
+          ${only11 ? "" : `
           <div class="stat-box">
             <div class="label">Class 12th</div>
             <div class="val">${s12.overall}%</div>
-          </div>
+          </div>`}
           <div class="stat-box">
             <div class="label">Upcoming Tests</div>
             <div class="val">${state.tests.filter(t => !t.done && t.date >= today).length}</div>
@@ -591,6 +626,7 @@
           ${renderSubjRow("11", "maths", "📐 Maths", "--math", s11.maths)}
         </div>
 
+        ${only11 ? "" : `
         <div class="card">
           <div class="card-title">
             <span>⚡ Class 12th Syllabus</span>
@@ -599,7 +635,7 @@
           ${renderSubjRow("12", "physics", "⚡ Physics", "--phys", s12.physics)}
           ${renderSubjRow("12", "chemistry", "🧪 Chemistry", "--chem", s12.chemistry)}
           ${renderSubjRow("12", "maths", "📐 Maths", "--math", s12.maths)}
-        </div>
+        </div>`}
       </div>
 
       <div class="grid-2" style="margin-top:18px;">
@@ -964,13 +1000,13 @@
             </div>
           </div>
 
-          <div class="subj-summary" style="margin-bottom:14px;">
+          <div class="subj-summary" style="margin-bottom:14px;grid-template-columns:1fr 1fr;">
             <div class="stat-box">
               <div class="label">${rangeSubtitle}</div>
               <div class="val">${formatShortTime(rangeTotalSec)}</div>
             </div>
             <div class="stat-box">
-              <div class="label">Current Streak</div>
+              <div class="label">Streak (40m/day)</div>
               <div class="val">🔥 ${computeStreak()} ${computeStreak() === 1 ? "day" : "days"}</div>
             </div>
           </div>
@@ -1215,6 +1251,117 @@
         render();
       });
     });
+
+    document.querySelectorAll("[data-lb-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        leaderboardTab = btn.dataset.lbTab;
+        loadLeaderboardData();
+      });
+    });
+  }
+
+  async function loadLeaderboardData() {
+    lbLoading = true;
+    render();
+    if (!sb) {
+      lbRows = [];
+      lbLoading = false;
+      render();
+      return;
+    }
+
+    let profiles = [];
+    if (leaderboardTab === "friends") {
+      if (!currentUser) {
+        lbRows = [];
+        lbLoading = false;
+        render();
+        return;
+      }
+      const { data: fRows } = await sb
+        .from("friendships")
+        .select("requester_id, receiver_id")
+        .eq("status", "accepted")
+        .or(`requester_id.eq.${currentUser.id},receiver_id.eq.${currentUser.id}`);
+
+      const ids = new Set([currentUser.id]);
+      (fRows || []).forEach((r) => {
+        ids.add(r.requester_id);
+        ids.add(r.receiver_id);
+      });
+
+      const { data: profs } = await sb
+        .from("user_profiles")
+        .select("user_id, full_name, username, avatar_id, is_public, stats_summary")
+        .in("user_id", Array.from(ids));
+      profiles = profs || [];
+    } else {
+      const { data: profs } = await sb
+        .from("user_profiles")
+        .select("user_id, full_name, username, avatar_id, is_public, stats_summary")
+        .eq("is_public", true)
+        .limit(50);
+      profiles = profs || [];
+    }
+
+    lbRows = profiles
+      .map((p) => {
+        const isMe = currentUser && p.user_id === currentUser.id;
+        const st = isMe ? getStatsSummary() : (p.stats_summary || { streak: 0, todayMinutes: 0, totalHours: 0 });
+        return { ...p, isMe, st };
+      })
+      .sort((a, b) => {
+        if ((b.st.streak || 0) !== (a.st.streak || 0)) return (b.st.streak || 0) - (a.st.streak || 0);
+        if ((b.st.totalHours || 0) !== (a.st.totalHours || 0)) return (b.st.totalHours || 0) - (a.st.totalHours || 0);
+        return (b.st.todayMinutes || 0) - (a.st.todayMinutes || 0);
+      });
+
+    lbLoading = false;
+    render();
+  }
+
+  function renderLeaderboard() {
+    return `
+      <div class="card">
+        <div class="card-title">
+          <span>🏆 Leaderboard</span>
+          <div class="stats-tabs">
+            <button class="btn-sm ${leaderboardTab === "friends" ? "btn-yellow" : ""}" data-lb-tab="friends">👥 Friends</button>
+            <button class="btn-sm ${leaderboardTab === "global" ? "btn-yellow" : ""}" data-lb-tab="global">🌍 Global</button>
+          </div>
+        </div>
+        <p class="modal-desc">Ranked by 40-min daily study streak 🔥 and total study hours logged.</p>
+
+        ${lbLoading
+          ? `<p class="modal-desc">Loading rankings...</p>`
+          : (leaderboardTab === "friends" && !currentUser)
+            ? `<p class="modal-desc">Log in to compare your streak and study time with friends!</p>`
+            : lbRows.length === 0
+              ? `<p class="modal-desc">No ranked users yet. Keep studying 40+ min/day to climb!</p>`
+              : `<div class="chapter-list">
+                  ${lbRows.map((r, i) => {
+                    const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`;
+                    return `
+                      <div class="lb-row ${r.isMe ? "is-me" : ""}">
+                        <div style="display:flex;align-items:center;gap:12px;">
+                          <span class="lb-rank">${medal}</span>
+                          <div class="avatar-circle" style="width:36px;height:36px;font-size:1.1rem;">${getAvatarIcon(r.avatar_id)}</div>
+                          <div>
+                            <strong>${escapeHTML(r.full_name || "Aspirant")} ${r.isMe ? "(You)" : ""}</strong>
+                            <div class="test-meta">@${escapeHTML(r.username || "user")}</div>
+                          </div>
+                        </div>
+                        <div style="text-align:right;font-variant-numeric:tabular-nums;">
+                          <div style="font-weight:700;color:var(--orange);">🔥 ${r.st.streak || 0}d</div>
+                          <div class="test-meta">${r.st.todayMinutes || 0}m today • ${r.st.totalHours || 0}h total</div>
+                        </div>
+                      </div>
+                    `;
+                  }).join("")}
+                </div>`
+        }
+      </div>
+    `;
   }
 
   // ---------- GLOBAL NAVIGATION & MODALS ----------
@@ -1223,6 +1370,10 @@
     document.querySelectorAll(".nav-tab").forEach((t) => {
       t.classList.toggle("active", t.dataset.view === view);
     });
+    if (view === "leaderboard") {
+      loadLeaderboardData();
+      return;
+    }
     render();
   }
 
@@ -1271,6 +1422,242 @@
     });
   }
 
+  function openProfileModal(isMandatory = false) {
+    const titleEl = document.getElementById("profile-modal-title");
+    const closeBtn = document.getElementById("btn-close-profile");
+    const nameInp = document.getElementById("prof-name");
+    const userInp = document.getElementById("prof-username");
+    const classSel = document.getElementById("prof-class");
+    const schoolWrap = document.getElementById("prof-schooling-wrap");
+    const schoolSel = document.getElementById("prof-schooling");
+    const coachSel = document.getElementById("prof-coaching");
+
+    if (closeBtn) closeBtn.classList.toggle("hidden", isMandatory);
+
+    if (currentProfile) {
+      if (titleEl) titleEl.textContent = "👤 Profile & Academics";
+      nameInp.value = currentProfile.full_name || "";
+      userInp.value = currentProfile.username || "";
+      selectedAvatar = currentProfile.avatar_id || "bolt";
+      selectedTags = Array.isArray(currentProfile.tags) && currentProfile.tags.length ? [...currentProfile.tags] : ["JEE Aspirant"];
+      classSel.value = currentProfile.student_class || "11";
+      if (currentProfile.schooling_type) schoolSel.value = currentProfile.schooling_type;
+      coachSel.value = currentProfile.coaching_mode || "online";
+    } else {
+      if (titleEl) titleEl.textContent = "🎓 Set Up Your Profile";
+      nameInp.value = currentUser?.user_metadata?.full_name || "";
+      userInp.value = "";
+      selectedAvatar = "bolt";
+      selectedTags = ["JEE Aspirant"];
+      classSel.value = "11";
+      schoolSel.value = "school_going";
+      coachSel.value = "online";
+    }
+
+    schoolWrap.classList.toggle("hidden", classSel.value === "dropper");
+    renderAvatarAndTagPickers();
+    document.getElementById("prof-msg").classList.add("hidden");
+    document.getElementById("profile-modal").classList.remove("hidden");
+  }
+
+  function renderAvatarAndTagPickers() {
+    const avBox = document.getElementById("avatar-picker");
+    if (avBox) {
+      avBox.innerHTML = AVATARS.map((a) => `
+        <button type="button" class="avatar-opt ${selectedAvatar === a.id ? "active" : ""}" data-pick-avatar="${a.id}">${a.icon}</button>
+      `).join("");
+      avBox.querySelectorAll("[data-pick-avatar]").forEach((b) => {
+        b.addEventListener("click", () => {
+          selectedAvatar = b.dataset.pickAvatar;
+          renderAvatarAndTagPickers();
+        });
+      });
+    }
+
+    const tagBox = document.getElementById("tag-picker");
+    if (tagBox) {
+      tagBox.innerHTML = PROFILE_TAGS.map((t) => `
+        <button type="button" class="tag-opt ${selectedTags.includes(t) ? "active" : ""}" data-pick-tag="${t}">${t}</button>
+      `).join("");
+      tagBox.querySelectorAll("[data-pick-tag]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const tag = b.dataset.pickTag;
+          if (selectedTags.includes(tag)) {
+            if (selectedTags.length > 1) selectedTags = selectedTags.filter((x) => x !== tag);
+          } else if (selectedTags.length < 3) {
+            selectedTags.push(tag);
+          } else {
+            toast("You can pick up to 3 tags");
+          }
+          renderAvatarAndTagPickers();
+        });
+      });
+    }
+  }
+
+  async function refreshNotifications() {
+    incomingRequests = [];
+    if (sb && currentUser) {
+      const { data: reqs } = await sb
+        .from("friendships")
+        .select("id, requester_id")
+        .eq("receiver_id", currentUser.id)
+        .eq("status", "pending");
+
+      if (reqs && reqs.length) {
+        const ids = reqs.map((r) => r.requester_id);
+        const { data: profs } = await sb
+          .from("user_profiles")
+          .select("user_id, full_name, username, avatar_id")
+          .in("user_id", ids);
+        incomingRequests = reqs.map((r) => ({
+          ...r,
+          profile: (profs || []).find((p) => p.user_id === r.requester_id) || { full_name: "Aspirant", username: "user", avatar_id: "bolt" }
+        }));
+      }
+    }
+
+    const items = [];
+    incomingRequests.forEach((req) => {
+      items.push(`
+        <div class="notif-item">
+          <strong>${getAvatarIcon(req.profile.avatar_id)} Friend Request from @${escapeHTML(req.profile.username)}</strong>
+          <div>${escapeHTML(req.profile.full_name)} wants to join your Study Circle.</div>
+          <div style="display:flex;gap:6px;margin-top:8px;">
+            <button class="btn-primary" style="padding:4px 12px;font-size:0.76rem;" data-accept-req="${req.id}">Accept</button>
+            <button class="btn-sm" data-decline-req="${req.id}">Decline</button>
+          </div>
+        </div>
+      `);
+    });
+
+    const todaySec = (state.studyLogs[todayISO()]?.totalSeconds || 0) + timerState.unsavedSec;
+    if (todaySec < STREAK_MIN_SEC) {
+      const remMin = Math.ceil((STREAK_MIN_SEC - todaySec) / 60);
+      items.push(`
+        <div class="notif-item">
+          <strong>🔥 Streak Alert</strong>
+          <div>Study <strong>${remMin} more min</strong> today to hit your 40-min daily streak goal!</div>
+        </div>
+      `);
+    }
+
+    const today = todayISO();
+    const tmrwDate = new Date();
+    tmrwDate.setDate(tmrwDate.getDate() + 1);
+    const tmrw = `${tmrwDate.getFullYear()}-${String(tmrwDate.getMonth() + 1).padStart(2, "0")}-${String(tmrwDate.getDate()).padStart(2, "0")}`;
+    state.tests.filter((t) => !t.done && (t.date === today || t.date === tmrw)).forEach((t) => {
+      items.push(`
+        <div class="notif-item">
+          <strong>📅 Test Reminder (${t.date === today ? "Today!" : "Tomorrow"})</strong>
+          <div>${escapeHTML(t.name)} • ${escapeHTML(t.type)}</div>
+        </div>
+      `);
+    });
+
+    const q = (window.JEE_QUOTES || [])[0];
+    if (q) {
+      items.push(`
+        <div class="notif-item">
+          <strong>✨ Daily Motivation</strong>
+          <div>"${escapeHTML(q.text)}" — ${escapeHTML(q.author)}</div>
+        </div>
+      `);
+    }
+
+    items.push(`
+      <div class="notif-item">
+        <strong>📢 What's New in RankRush v2.0</strong>
+        <div>• New Landing Page & official RankRush logo<br/>• Friends & Global Leaderboard (🏆 Ranks)<br/>• 40-min daily streak & Study Circle<br/>• Tailored Class 11th / 12th / Dropper view</div>
+      </div>
+    `);
+
+    const badge = document.getElementById("notif-badge");
+    const count = incomingRequests.length + (todaySec < STREAK_MIN_SEC ? 1 : 0) + 1;
+    const notifSig = `v2.0|${incomingRequests.map((r) => r.id).join(",")}|${todayISO()}|${todaySec < STREAK_MIN_SEC ? "risk" : "ok"}`;
+    window.__currentNotifSig = notifSig;
+    const isSeen = localStorage.getItem("rankrush_notif_seen_sig") === notifSig;
+
+    if (badge) {
+      badge.textContent = String(count);
+      badge.classList.toggle("hidden", count === 0 || isSeen);
+    }
+
+    const listEl = document.getElementById("notif-list");
+    if (listEl) {
+      listEl.innerHTML = items.join("");
+      listEl.querySelectorAll("[data-accept-req]").forEach((b) => {
+        b.addEventListener("click", async () => {
+          await sb.from("friendships").update({ status: "accepted" }).eq("id", b.dataset.acceptReq);
+          toast("🤝 Friend request accepted!");
+          await refreshNotifications();
+        });
+      });
+      listEl.querySelectorAll("[data-decline-req]").forEach((b) => {
+        b.addEventListener("click", async () => {
+          await sb.from("friendships").update({ status: "declined" }).eq("id", b.dataset.declineReq);
+          toast("Declined request");
+          await refreshNotifications();
+        });
+      });
+    }
+  }
+
+  async function loadFriendsList() {
+    const listEl = document.getElementById("friends-list");
+    if (!listEl) return;
+    if (!sb || !currentUser) {
+      listEl.innerHTML = `<p class="modal-desc">Sign in to add friends and view their study streaks.</p>`;
+      return;
+    }
+    listEl.innerHTML = `<p class="modal-desc">Loading Study Circle...</p>`;
+    const { data: rows } = await sb
+      .from("friendships")
+      .select("*")
+      .eq("status", "accepted")
+      .or(`requester_id.eq.${currentUser.id},receiver_id.eq.${currentUser.id}`);
+
+    if (!rows || !rows.length) {
+      listEl.innerHTML = `<p class="modal-desc">No friends yet. Enter a friend's @username above to connect!</p>`;
+      return;
+    }
+
+    const friendIds = rows.map((r) => (r.requester_id === currentUser.id ? r.receiver_id : r.requester_id));
+    const { data: profs } = await sb
+      .from("user_profiles")
+      .select("*")
+      .in("user_id", friendIds);
+
+    listEl.innerHTML = (profs || []).map((p) => {
+      const st = p.stats_summary || { streak: 0, todayMinutes: 0, totalHours: 0 };
+      return `
+        <div class="test-item">
+          <div style="display:flex;gap:10px;align-items:center;">
+            <div class="avatar-circle" style="width:38px;height:38px;font-size:1.1rem;">${getAvatarIcon(p.avatar_id)}</div>
+            <div>
+              <strong>${escapeHTML(p.full_name)}</strong> <span style="color:var(--ink-muted);font-size:0.78rem;">@${escapeHTML(p.username)}</span>
+              ${p.is_public
+                ? `<div class="test-meta">🔥 ${st.streak || 0}d streak • ⏱️ ${st.todayMinutes || 0}m today • 📊 ${st.totalHours || 0}h total</div>`
+                : `<div class="test-meta">🔒 Private profile</div>`
+              }
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function openSidebar() {
+    updateAuthUI();
+    document.getElementById("sidebar-backdrop").classList.remove("hidden");
+    document.getElementById("right-sidebar").classList.remove("hidden");
+  }
+
+  function closeSidebar() {
+    document.getElementById("sidebar-backdrop").classList.add("hidden");
+    document.getElementById("right-sidebar").classList.add("hidden");
+  }
+
   function initGlobalEvents() {
     document.querySelectorAll(".nav-tab").forEach((tab) => {
       tab.addEventListener("click", () => switchNav(tab.dataset.view));
@@ -1278,56 +1665,115 @@
 
     document.getElementById("btn-new-quote").addEventListener("click", showRandomQuote);
 
-    document.getElementById("btn-auth").addEventListener("click", () => {
-      updateAuthUI();
+    // Topbar Bell & 3-line Menu
+    document.getElementById("btn-notif").addEventListener("click", async () => {
+      const panel = document.getElementById("notif-panel");
+      panel.classList.toggle("hidden");
+      if (!panel.classList.contains("hidden")) {
+        await refreshNotifications();
+        if (window.__currentNotifSig) {
+          localStorage.setItem("rankrush_notif_seen_sig", window.__currentNotifSig);
+        }
+        const badge = document.getElementById("notif-badge");
+        if (badge) badge.classList.add("hidden");
+      }
+    });
+    document.getElementById("btn-menu").addEventListener("click", openSidebar);
+    document.getElementById("btn-close-sidebar").addEventListener("click", closeSidebar);
+    document.getElementById("sidebar-backdrop").addEventListener("click", closeSidebar);
+
+    // Landing Page & Welcome Gate buttons
+    const openAuthInMode = (mode) => {
+      document.getElementById("welcome-modal").classList.add("hidden");
+      setAuthMode(mode);
       document.getElementById("auth-modal").classList.remove("hidden");
+    };
+    const enterGuestMode = () => {
+      sessionStorage.setItem("rankrush_guest_ack", "1");
+      showLandingPage(false);
+      document.getElementById("welcome-modal").classList.add("hidden");
+      toast("⚠️ Guest mode — your progress won't be saved to the cloud.", 6000);
+    };
+    document.getElementById("btn-land-signup").addEventListener("click", () => openAuthInMode("signup"));
+    document.getElementById("btn-hero-signup").addEventListener("click", () => openAuthInMode("signup"));
+    document.getElementById("btn-land-login").addEventListener("click", () => openAuthInMode("signin"));
+    document.getElementById("btn-hero-login").addEventListener("click", () => openAuthInMode("signin"));
+    document.getElementById("btn-hero-guest").addEventListener("click", enterGuestMode);
+    document.getElementById("btn-gate-signup").addEventListener("click", () => openAuthInMode("signup"));
+    document.getElementById("btn-gate-login").addEventListener("click", () => openAuthInMode("signin"));
+    document.getElementById("btn-gate-guest").addEventListener("click", enterGuestMode);
+
+    // Sidebar Menu Actions
+    document.getElementById("sb-study-circle").addEventListener("click", () => {
+      closeSidebar();
+      document.getElementById("friends-modal").classList.remove("hidden");
+      loadFriendsList();
+    });
+    document.getElementById("sb-edit-profile").addEventListener("click", () => {
+      closeSidebar();
+      if (!currentUser) { openAuthInMode("signin"); return; }
+      openProfileModal(false);
+    });
+    document.getElementById("sb-settings").addEventListener("click", () => {
+      closeSidebar();
+      renderThemePicker();
+      document.getElementById("settings-modal").classList.remove("hidden");
+    });
+    document.getElementById("sb-guide").addEventListener("click", () => {
+      closeSidebar();
+      document.getElementById("guide-modal").classList.remove("hidden");
+    });
+    document.getElementById("sb-review").addEventListener("click", () => {
+      closeSidebar();
+      document.getElementById("review-modal").classList.remove("hidden");
+    });
+    document.getElementById("sb-auth-action").addEventListener("click", async () => {
+      closeSidebar();
+      if (currentUser && sb) {
+        await sb.auth.signOut();
+        currentUser = null;
+        currentProfile = null;
+        sessionStorage.removeItem("rankrush_guest_ack");
+        updateAuthUI();
+        showLandingPage(true);
+        toast("👋 Signed out");
+      } else {
+        openAuthInMode("signin");
+      }
     });
 
-    const tabSignIn = document.getElementById("tab-signin");
-    const tabSignUp = document.getElementById("tab-signup");
-    const tabOtp = document.getElementById("tab-otp");
-    const authFormEl = document.getElementById("auth-form");
-    const otpPanelEl = document.getElementById("auth-otp-panel");
+    // Auth Modal (Login / Create Account + OTP below password)
+    const authTitle = document.getElementById("auth-modal-title");
+    const authPassLabel = document.getElementById("auth-pass-label");
     const authSubmitBtn = document.getElementById("auth-submit-btn");
     const authMsg = document.getElementById("auth-msg");
-    const signupFields = document.getElementById("signup-profile-fields");
-    const authNameInput = document.getElementById("auth-name");
-    const authClassSelect = document.getElementById("auth-class");
-    const authSchoolingWrap = document.getElementById("auth-schooling-wrap");
-    const authSchoolingSelect = document.getElementById("auth-schooling");
-    const authCoachingSelect = document.getElementById("auth-coaching");
+    const signupOtpBox = document.getElementById("signup-otp-box");
+    const authSwitchText = document.getElementById("auth-switch-text");
+    const btnSwitchAuth = document.getElementById("btn-switch-auth-mode");
 
-    const toggleSchoolingVisibility = () => {
-      const isDropper = authClassSelect.value === "dropper";
-      authSchoolingWrap.classList.toggle("hidden", isDropper);
-    };
-    authClassSelect.addEventListener("change", toggleSchoolingVisibility);
-
-    const setAuthMode = (mode) => {
+    function setAuthMode(mode) {
       authMode = mode;
-      tabSignIn.classList.toggle("active", mode === "signin");
-      tabSignUp.classList.toggle("active", mode === "signup");
-      tabOtp.classList.toggle("active", mode === "otp");
-
-      if (mode === "otp") {
-        authFormEl.classList.add("hidden");
-        otpPanelEl.classList.remove("hidden");
+      authMsg.classList.add("hidden");
+      signupOtpBox.classList.add("hidden");
+      if (mode === "signup") {
+        authTitle.textContent = "✨ Create Account";
+        authPassLabel.textContent = "Create Password *";
+        authSubmitBtn.textContent = "📩 Create Account";
+        authSubmitBtn.classList.remove("hidden");
+        authSwitchText.textContent = "Already have an account?";
+        btnSwitchAuth.textContent = "Log In";
       } else {
-        otpPanelEl.classList.add("hidden");
-        authFormEl.classList.remove("hidden");
-        signupFields.classList.toggle("hidden", mode !== "signup");
-        authNameInput.required = mode === "signup";
-        authSubmitBtn.textContent = mode === "signin" ? "🚀 Sign In & Sync" : "✨ Create Account";
-        authMsg.classList.add("hidden");
-        toggleSchoolingVisibility();
+        authTitle.textContent = "🔐 Log In";
+        authPassLabel.textContent = "Password *";
+        authSubmitBtn.textContent = "🚀 Log In";
+        authSubmitBtn.classList.remove("hidden");
+        authSwitchText.textContent = "Don't have an account?";
+        btnSwitchAuth.textContent = "Create Account";
       }
-    };
+    }
 
-    tabSignIn.addEventListener("click", () => setAuthMode("signin"));
-    tabSignUp.addEventListener("click", () => setAuthMode("signup"));
-    tabOtp.addEventListener("click", () => setAuthMode("otp"));
+    btnSwitchAuth.addEventListener("click", () => setAuthMode(authMode === "signin" ? "signup" : "signin"));
 
-    // Google OAuth Login
     document.getElementById("btn-google-login").addEventListener("click", async () => {
       if (!sb) return;
       const { error } = await sb.auth.signInWithOAuth({
@@ -1335,111 +1781,6 @@
         options: { redirectTo: window.location.origin }
       });
       if (error) toast(`❌ Google Login: ${error.message}`);
-    });
-
-    // Email 6-Digit OTP Login
-    const otpMsg = document.getElementById("otp-msg");
-    document.getElementById("btn-send-otp").addEventListener("click", async () => {
-      if (!sb) return;
-      const email = document.getElementById("otp-email").value.trim();
-      if (!email) {
-        otpMsg.classList.remove("hidden", "success");
-        otpMsg.classList.add("error");
-        otpMsg.textContent = "Please enter your Gmail / email first.";
-        return;
-      }
-      otpMsg.classList.remove("hidden", "error", "success");
-      otpMsg.textContent = "⏳ Sending 6-digit code...";
-      const { error } = await sb.auth.signInWithOtp({
-        email,
-        options: { shouldCreateUser: true }
-      });
-      if (error) {
-        otpMsg.classList.add("error");
-        otpMsg.textContent = error.message;
-        return;
-      }
-      otpMsg.classList.add("success");
-      otpMsg.textContent = "✅ Code sent! Check your Gmail and enter the 6-digit code below.";
-      document.getElementById("otp-verify-box").classList.remove("hidden");
-    });
-
-    document.getElementById("btn-verify-otp").addEventListener("click", async () => {
-      if (!sb) return;
-      const email = document.getElementById("otp-email").value.trim();
-      const token = document.getElementById("otp-code").value.trim();
-      if (!token) return;
-      otpMsg.classList.remove("hidden", "error", "success");
-      otpMsg.textContent = "⏳ Verifying code...";
-      const { data, error } = await sb.auth.verifyOtp({
-        email,
-        token,
-        type: "email"
-      });
-      if (error) {
-        otpMsg.classList.add("error");
-        otpMsg.textContent = error.message;
-        return;
-      }
-      currentUser = data.user;
-      updateAuthUI();
-      document.getElementById("auth-modal").classList.add("hidden");
-      await loadFromCloud(currentUser);
-      toast(`👋 Signed in as ${currentUser.email}!`);
-    });
-
-    // Complete Profile / Edit Profile Modal (for Google / OTP & all signed-in users)
-    const profClassSel = document.getElementById("prof-class");
-    const profSchoolWrap = document.getElementById("prof-schooling-wrap");
-    const syncProfSchoolVis = () => {
-      profSchoolWrap.classList.toggle("hidden", profClassSel.value === "dropper");
-    };
-    profClassSel.addEventListener("change", syncProfSchoolVis);
-
-    const openProfileModal = () => {
-      const nameInp = document.getElementById("prof-name");
-      const schoolSel = document.getElementById("prof-schooling");
-      const coachSel = document.getElementById("prof-coaching");
-      const titleEl = document.getElementById("profile-modal-title");
-
-      if (currentProfile) {
-        if (titleEl) titleEl.textContent = "✏️ Edit Your Profile";
-        nameInp.value = currentProfile.full_name || "";
-        profClassSel.value = currentProfile.student_class || "11";
-        if (currentProfile.schooling_type) schoolSel.value = currentProfile.schooling_type;
-        coachSel.value = currentProfile.coaching_mode || "online";
-      } else {
-        if (titleEl) titleEl.textContent = "🎓 Complete Your Profile";
-        nameInp.value = currentUser?.user_metadata?.full_name || "";
-        profClassSel.value = "11";
-        schoolSel.value = "school_going";
-        coachSel.value = "online";
-      }
-      syncProfSchoolVis();
-      document.getElementById("profile-modal").classList.remove("hidden");
-    };
-
-    document.getElementById("btn-edit-profile").addEventListener("click", () => {
-      document.getElementById("auth-modal").classList.add("hidden");
-      openProfileModal();
-    });
-
-    document.getElementById("profile-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (!currentUser) return;
-      const fullName = document.getElementById("prof-name").value.trim();
-      if (!fullName) return;
-      await saveProfileToCloud(currentUser, {
-        full_name: fullName,
-        student_class: profClassSel.value,
-        schooling_type: profClassSel.value === "dropper" ? null : document.getElementById("prof-schooling").value,
-        coaching_mode: document.getElementById("prof-coaching").value
-      });
-      document.getElementById("profile-modal").classList.add("hidden");
-      toast(`🎉 Profile saved, ${fullName}!`);
-    });
-    document.getElementById("btn-continue-offline").addEventListener("click", () => {
-      document.getElementById("auth-modal").classList.add("hidden");
     });
 
     document.getElementById("auth-form").addEventListener("submit", async (e) => {
@@ -1450,85 +1791,173 @@
       authMsg.classList.remove("hidden", "error", "success");
 
       if (authMode === "signup") {
-        const fullName = authNameInput.value.trim();
-        if (!fullName) {
-          authMsg.classList.add("error");
-          authMsg.textContent = "Please enter your full name.";
-          return;
-        }
-        const profilePayload = {
-          full_name: fullName,
-          student_class: authClassSelect.value,
-          schooling_type: authClassSelect.value === "dropper" ? null : authSchoolingSelect.value,
-          coaching_mode: authCoachingSelect.value
-        };
-        localStorage.setItem(PENDING_PROFILE_KEY, JSON.stringify(profilePayload));
-
-        authMsg.textContent = "⏳ Creating account...";
+        authMsg.textContent = "⏳ Sending verification code to Gmail...";
         const res = await sb.auth.signUp({
           email,
           password,
-          options: {
-            data: profilePayload,
-            emailRedirectTo: window.location.origin
-          }
+          options: { emailRedirectTo: window.location.origin }
         });
-
         if (res.error) {
           authMsg.classList.add("error");
           authMsg.textContent = res.error.message;
           return;
         }
-
-        if (!res.data.session) {
-          authMsg.classList.add("success");
-          authMsg.textContent = "✅ Account created! Check your email to confirm, then sign in.";
+        if (res.data.session) {
+          currentUser = res.data.user;
+          document.getElementById("auth-modal").classList.add("hidden");
+          showLandingPage(false);
+          await loadFromCloud(currentUser);
           return;
         }
-
-        currentUser = res.data.user;
-        await saveProfileToCloud(currentUser, profilePayload);
-        await loadFromCloud(currentUser);
-        updateAuthUI();
-        document.getElementById("auth-modal").classList.add("hidden");
-        toast(`👋 Welcome, ${fullName}!`);
+        authMsg.classList.add("success");
+        authMsg.textContent = "✅ Code sent to your Gmail! Enter it below to continue.";
+        signupOtpBox.classList.remove("hidden");
+        authSubmitBtn.classList.add("hidden");
         return;
       }
 
-      authMsg.textContent = "⏳ Signing in...";
+      authMsg.textContent = "⏳ Logging in...";
       const res = await sb.auth.signInWithPassword({ email, password });
-
       if (res.error) {
         authMsg.classList.add("error");
         authMsg.textContent = res.error.message;
         return;
       }
-
       currentUser = res.data.user;
-      updateAuthUI();
+      document.getElementById("auth-modal").classList.add("hidden");
+      showLandingPage(false);
       await loadFromCloud(currentUser);
-      document.getElementById("auth-modal").classList.add("hidden");
-      toast(`👋 Welcome back, ${currentProfile?.full_name || currentUser.email}!`);
+      toast("👋 Welcome back!");
     });
 
-    document.getElementById("btn-sync-now").addEventListener("click", () => syncToCloud(true));
-    document.getElementById("btn-signout").addEventListener("click", async () => {
+    document.getElementById("btn-verify-signup-otp").addEventListener("click", async () => {
       if (!sb) return;
-      await sb.auth.signOut();
-      currentUser = null;
-      currentProfile = null;
-      updateAuthUI();
+      const email = document.getElementById("auth-email").value.trim();
+      const token = document.getElementById("signup-otp-input").value.trim();
+      if (!token) return;
+      authMsg.classList.remove("hidden", "error", "success");
+      authMsg.textContent = "⏳ Verifying code...";
+      let res = await sb.auth.verifyOtp({ email, token, type: "signup" });
+      if (res.error) {
+        res = await sb.auth.verifyOtp({ email, token, type: "email" });
+      }
+      if (res.error) {
+        authMsg.classList.add("error");
+        authMsg.textContent = res.error.message;
+        return;
+      }
+      currentUser = res.data.user;
       document.getElementById("auth-modal").classList.add("hidden");
-      toast("👋 Signed out (local mode active)");
+      showLandingPage(false);
+      openProfileModal(true);
     });
 
-    document.getElementById("btn-theme-picker").addEventListener("click", () => {
-      renderThemePicker();
-      document.getElementById("theme-modal").classList.remove("hidden");
+    // Profile Onboarding / Edit Form
+    const profClassSel = document.getElementById("prof-class");
+    const profSchoolWrap = document.getElementById("prof-schooling-wrap");
+    profClassSel.addEventListener("change", () => {
+      profSchoolWrap.classList.toggle("hidden", profClassSel.value === "dropper");
     });
 
-    document.getElementById("btn-backup").addEventListener("click", () => {
-      document.getElementById("backup-modal").classList.remove("hidden");
+    document.getElementById("profile-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentUser || !sb) return;
+      const profMsg = document.getElementById("prof-msg");
+      const fullName = document.getElementById("prof-name").value.trim();
+      const username = document.getElementById("prof-username").value.trim().toLowerCase();
+      profMsg.classList.add("hidden");
+
+      const { data: existing } = await sb.rpc("find_user_by_username", { uname: username });
+      if (existing && existing.length > 0 && existing[0].user_id !== currentUser.id) {
+        profMsg.classList.remove("hidden");
+        profMsg.classList.add("error");
+        profMsg.textContent = "❌ That username is already taken. Please choose another.";
+        return;
+      }
+
+      const { error } = await saveProfileToCloud(currentUser, {
+        full_name: fullName,
+        username,
+        avatar_id: selectedAvatar,
+        student_class: profClassSel.value,
+        schooling_type: profClassSel.value === "dropper" ? null : document.getElementById("prof-schooling").value,
+        coaching_mode: document.getElementById("prof-coaching").value,
+        tags: selectedTags,
+        is_public: currentProfile ? currentProfile.is_public : true
+      });
+
+      if (error) {
+        profMsg.classList.remove("hidden");
+        profMsg.classList.add("error");
+        profMsg.textContent = error.message;
+        return;
+      }
+
+      document.getElementById("profile-modal").classList.add("hidden");
+      toast(`🎉 Profile saved, ${fullName}!`);
+    });
+
+    // Add Friend Form
+    document.getElementById("add-friend-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msgEl = document.getElementById("friend-msg");
+      msgEl.classList.remove("hidden", "error", "success");
+      if (!sb || !currentUser) {
+        msgEl.classList.add("error");
+        msgEl.textContent = "Please log in first to add friends.";
+        return;
+      }
+      const uname = document.getElementById("friend-username-input").value.trim().replace(/^@/, "");
+      const { data: found } = await sb.rpc("find_user_by_username", { uname });
+      if (!found || !found.length) {
+        msgEl.classList.add("error");
+        msgEl.textContent = `No user found with @${uname}`;
+        return;
+      }
+      const target = found[0];
+      if (target.user_id === currentUser.id) {
+        msgEl.classList.add("error");
+        msgEl.textContent = "You cannot add yourself!";
+        return;
+      }
+      const { error } = await sb.from("friendships").insert({
+        requester_id: currentUser.id,
+        receiver_id: target.user_id,
+        status: "pending"
+      });
+      if (error) {
+        msgEl.classList.add("error");
+        msgEl.textContent = "Friend request already sent or you are already friends.";
+        return;
+      }
+      msgEl.classList.add("success");
+      msgEl.textContent = `✅ Friend request sent to @${target.username}!`;
+      document.getElementById("friend-username-input").value = "";
+    });
+
+    // Public/Private Profile Toggle in Settings
+    document.getElementById("toggle-public-profile").addEventListener("change", async (e) => {
+      const isPub = e.target.checked;
+      if (currentUser && currentProfile && sb) {
+        await sb.from("user_profiles").update({ is_public: isPub }).eq("user_id", currentUser.id);
+        currentProfile.is_public = isPub;
+        toast(isPub ? "🌍 Profile is now Public" : "🔒 Profile is now Private");
+      } else {
+        toast("Sign in to save privacy settings");
+      }
+    });
+
+    // Review Form
+    document.getElementById("review-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const rating = Number(document.getElementById("review-rating").value);
+      const comment = document.getElementById("review-comment").value.trim();
+      if (sb && currentUser) {
+        await sb.from("reviews").insert({ user_id: currentUser.id, rating, comment });
+      }
+      document.getElementById("review-form").reset();
+      document.getElementById("review-modal").classList.add("hidden");
+      toast("⭐ Thanks for your feedback!");
     });
 
     document.querySelectorAll(".modal-close").forEach((btn) => {
@@ -1631,21 +2060,26 @@
   }
 
   // ---------- BOOT ----------
-  applyTheme(state.theme);
+  applyTheme(state.theme || "midnight");
   showRandomQuote();
   initGlobalEvents();
   render();
+  refreshNotifications();
 
   if (sb) {
     sb.auth.getSession().then(({ data }) => {
       currentUser = data?.session?.user || null;
       updateAuthUI();
       if (currentUser) {
+        showLandingPage(false);
         loadFromCloud(currentUser);
-      } else if (!sessionStorage.getItem("rankrush_auth_prompted")) {
-        sessionStorage.setItem("rankrush_auth_prompted", "1");
-        document.getElementById("auth-modal").classList.remove("hidden");
+      } else if (sessionStorage.getItem("rankrush_guest_ack")) {
+        showLandingPage(false);
+      } else {
+        showLandingPage(true);
       }
     });
+  } else {
+    showLandingPage(false);
   }
 })();
