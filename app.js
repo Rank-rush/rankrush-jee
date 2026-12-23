@@ -79,6 +79,24 @@
   };
 
   // ---------- STATE INIT ----------
+  const SUBJECT_META = {
+    physics: { label: "⚡ Physics", short: "Physics", colorVar: "--phys" },
+    chemistry: { label: "🧪 Chemistry", short: "Chem", colorVar: "--chem" },
+    maths: { label: "📐 Maths", short: "Maths", colorVar: "--math" },
+    botany: { label: "🌿 Botany", short: "Botany", colorVar: "--botany" },
+    zoology: { label: "🧬 Zoology", short: "Zoology", colorVar: "--zoology" }
+  };
+
+  function getActiveStream() {
+    return currentProfile?.stream || state.stream || "jee";
+  }
+
+  function getActiveSubjects() {
+    return getActiveStream() === "neet"
+      ? ["physics", "chemistry", "botany", "zoology"]
+      : ["physics", "chemistry", "maths"];
+  }
+
   function buildDefaultSyllabus() {
     const out = { "11": {}, "12": {} };
     ["11", "12"].forEach((cls) => {
@@ -102,15 +120,48 @@
           };
         });
       });
+      ["botany", "zoology"].forEach((subj) => {
+        out[cls][subj] = ((window.NEET_BOTANY_ZOOLOGY?.[cls]?.[subj]) || []).map((item, idx) => ({
+          id: `${cls}-${subj}-${idx}-${uid()}`,
+          name: item.name,
+          weightage: item.weightage ?? 3.0,
+          priority: item.priority || "medium",
+          notes: false,
+          dpp: false,
+          module: false,
+          mock: false,
+          totalLectures: 10,
+          watchedLectures: 0,
+          custom: false
+        }));
+      });
     });
     return out;
   }
 
   function backfillWeightages(syllabus) {
     ["11", "12"].forEach((cls) => {
-      ["physics", "chemistry", "maths"].forEach((subj) => {
-        const refList = window.JEE_SYLLABUS[cls]?.[subj] || [];
-        const savedList = syllabus?.[cls]?.[subj] || [];
+      ["physics", "chemistry", "maths", "botany", "zoology"].forEach((subj) => {
+        const refList = subj === "botany" || subj === "zoology"
+          ? (window.NEET_BOTANY_ZOOLOGY?.[cls]?.[subj] || [])
+          : (window.JEE_SYLLABUS[cls]?.[subj] || []);
+        if (!syllabus[cls][subj]) {
+          syllabus[cls][subj] = refList.map((item, idx) => ({
+            id: `${cls}-${subj}-${idx}-${uid()}`,
+            name: typeof item === "string" ? item : item.name,
+            weightage: typeof item === "object" && item.weightage != null ? item.weightage : 3.0,
+            priority: typeof item === "object" && item.priority ? item.priority : "medium",
+            notes: false,
+            dpp: false,
+            module: false,
+            mock: false,
+            totalLectures: 10,
+            watchedLectures: 0,
+            custom: false
+          }));
+          return;
+        }
+        const savedList = syllabus[cls][subj] || [];
         savedList.forEach((chap, idx) => {
           if (chap.weightage == null || !chap.priority) {
             const match = refList.find((r) => r.name === chap.name) || refList[idx];
@@ -175,6 +226,7 @@
     return {
       streak: computeStreak(),
       todayMinutes: Math.floor(todaySec / 60),
+      totalMinutes: Math.floor(totalSec / 60),
       totalHours: Math.round((totalSec / 3600) * 10) / 10
     };
   }
@@ -205,6 +257,7 @@
       full_name: profile.full_name,
       username: profile.username,
       avatar_id: profile.avatar_id || "bolt",
+      stream: profile.stream || "jee",
       student_class: profile.student_class,
       schooling_type: profile.student_class === "dropper" ? null : profile.schooling_type,
       coaching_mode: profile.coaching_mode,
@@ -306,11 +359,18 @@
     const hide12 = isClass11Only();
     const tab12 = document.getElementById("nav-tab-12");
     const navEl = document.querySelector(".main-nav");
+    const badge = document.getElementById("hdr-stream-badge");
+    if (badge) {
+      badge.textContent = getActiveStream() === "neet" ? "NEET 11+12" : "JEE 11+12";
+    }
     if (tab12) tab12.classList.toggle("hidden", hide12);
     if (navEl) navEl.classList.toggle("no-12th", hide12);
     if (hide12 && currentView === "class12") {
       switchNav("dashboard");
     }
+    const subjs = getActiveSubjects();
+    if (!subjs.includes(currentSubject["11"])) currentSubject["11"] = "physics";
+    if (!subjs.includes(currentSubject["12"])) currentSubject["12"] = "physics";
   }
 
   function showLandingPage(show) {
@@ -478,11 +538,15 @@
   }
 
   function getClassStats(cls) {
-    const p = getSubjectStats(cls, "physics");
-    const c = getSubjectStats(cls, "chemistry");
-    const m = getSubjectStats(cls, "maths");
-    const overall = Math.round((p.overallPct + c.overallPct + m.overallPct) / 3);
-    return { physics: p, chemistry: c, maths: m, overall };
+    const subjs = getActiveSubjects();
+    const out = {};
+    let sum = 0;
+    subjs.forEach((s) => {
+      out[s] = getSubjectStats(cls, s);
+      sum += out[s].overallPct;
+    });
+    out.overall = Math.round(sum / subjs.length);
+    return out;
   }
 
   function computeStreak() {
@@ -577,6 +641,13 @@
     const circ = 2 * Math.PI * r;
     const dashOffset = circ - (totalOverall / 100) * circ;
 
+    const subjs = getActiveSubjects();
+    const renderClassSubjRows = (cls, classStats) =>
+      subjs.map((s) => {
+        const meta = SUBJECT_META[s];
+        return renderSubjRow(cls, s, meta.label, meta.colorVar, classStats[s]);
+      }).join("");
+
     return `
       <div class="grid-2" style="margin-bottom:16px;">
         <div class="card donut-wrap">
@@ -588,7 +659,7 @@
             <text x="48" y="53" text-anchor="middle" class="donut-pct">${totalOverall}%</text>
           </svg>
           <div>
-            <div style="font-size:0.72rem;font-weight:600;letter-spacing:0.05em;color:var(--ink-muted);text-transform:uppercase;">Overall JEE Readiness</div>
+            <div style="font-size:0.72rem;font-weight:600;letter-spacing:0.05em;color:var(--ink-muted);text-transform:uppercase;">Overall ${getActiveStream().toUpperCase()} Readiness</div>
             <div style="font-size:1.35rem;font-weight:800;margin:2px 0 4px;">${totalOverall}% Complete</div>
             <div style="font-size:0.8rem;color:var(--ink-muted);">${only11 ? `Class 11th: <strong>${s11.overall}%</strong>` : `11th: <strong>${s11.overall}%</strong> &nbsp;•&nbsp; 12th: <strong>${s12.overall}%</strong>`}</div>
           </div>
@@ -621,9 +692,7 @@
             <span>📘 Class 11th Syllabus</span>
             <button class="btn-sm" data-nav-jump="class11">Open 11th →</button>
           </div>
-          ${renderSubjRow("11", "physics", "⚡ Physics", "--phys", s11.physics)}
-          ${renderSubjRow("11", "chemistry", "🧪 Chemistry", "--chem", s11.chemistry)}
-          ${renderSubjRow("11", "maths", "📐 Maths", "--math", s11.maths)}
+          ${renderClassSubjRows("11", s11)}
         </div>
 
         ${only11 ? "" : `
@@ -632,9 +701,7 @@
             <span>⚡ Class 12th Syllabus</span>
             <button class="btn-sm" data-nav-jump="class12">Open 12th →</button>
           </div>
-          ${renderSubjRow("12", "physics", "⚡ Physics", "--phys", s12.physics)}
-          ${renderSubjRow("12", "chemistry", "🧪 Chemistry", "--chem", s12.chemistry)}
-          ${renderSubjRow("12", "maths", "📐 Maths", "--math", s12.maths)}
+          ${renderClassSubjRows("12", s12)}
         </div>`}
       </div>
 
@@ -681,6 +748,8 @@
   }
 
   function renderSubjectPage(cls) {
+    const activeSubjs = getActiveSubjects();
+    if (!activeSubjs.includes(currentSubject[cls])) currentSubject[cls] = "physics";
     const subj = currentSubject[cls];
     const stats = getSubjectStats(cls, subj);
     const list = state.syllabus[cls][subj] || [];
@@ -707,10 +776,10 @@
 
     return `
       <div class="subject-bar">
-        <div class="subject-pills">
-          <button class="subj-pill ${subj === "physics" ? "active" : ""}" data-cls="${cls}" data-subj="physics">⚡ Physics</button>
-          <button class="subj-pill ${subj === "chemistry" ? "active" : ""}" data-cls="${cls}" data-subj="chemistry">🧪 Chemistry</button>
-          <button class="subj-pill ${subj === "maths" ? "active" : ""}" data-cls="${cls}" data-subj="maths">📐 Maths</button>
+        <div class="subject-pills ${activeSubjs.length === 4 ? "neet-4" : ""}">
+          ${activeSubjs.map((s) => `
+            <button class="subj-pill ${subj === s ? "active" : ""}" data-cls="${cls}" data-subj="${s}">${SUBJECT_META[s].label}</button>
+          `).join("")}
         </div>
         <div class="subject-controls">
           <input type="search" id="chap-search" class="search-input" placeholder="🔍 Search chapters..." value="${escapeHTML(chapterSearch)}" />
@@ -896,9 +965,7 @@
       rangeTotalSec = todayTotal;
       rangeSubtitle = `Today (${todayKey})`;
       const subjs = [
-        { key: "physics", label: "Physics", color: "var(--phys)" },
-        { key: "chemistry", label: "Chem", color: "var(--chem)" },
-        { key: "maths", label: "Maths", color: "var(--math)" },
+        ...getActiveSubjects().map((k) => ({ key: k, label: SUBJECT_META[k].short, color: `var(${SUBJECT_META[k].colorVar})` })),
         { key: "general", label: "General", color: "var(--violet)" }
       ];
       chartBars = subjs.map((s) => {
@@ -960,9 +1027,9 @@
           <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
             <h2 style="font-family:var(--font-display);font-size:1.25rem;">⏱️ Focus Timer</h2>
             <select id="timer-subject-select" class="filter-select">
-              <option value="physics" ${timerState.subject === "physics" ? "selected" : ""}>⚡ Physics</option>
-              <option value="chemistry" ${timerState.subject === "chemistry" ? "selected" : ""}>🧪 Chemistry</option>
-              <option value="maths" ${timerState.subject === "maths" ? "selected" : ""}>📐 Maths</option>
+              ${getActiveSubjects().map((k) => `
+                <option value="${k}" ${timerState.subject === k ? "selected" : ""}>${SUBJECT_META[k].label}</option>
+              `).join("")}
               <option value="general" ${timerState.subject === "general" ? "selected" : ""}>🎯 Mock / General</option>
             </select>
           </div>
@@ -1031,8 +1098,8 @@
   // ---------- DYNAMIC EVENT BINDINGS ----------
   function findChapter(id) {
     for (const cls of ["11", "12"]) {
-      for (const subj of ["physics", "chemistry", "maths"]) {
-        const idx = state.syllabus[cls][subj].findIndex((c) => c.id === id);
+      for (const subj of ["physics", "chemistry", "maths", "botany", "zoology"]) {
+        const idx = (state.syllabus[cls][subj] || []).findIndex((c) => c.id === id);
         if (idx !== -1) return { cls, subj, idx, chap: state.syllabus[cls][subj][idx] };
       }
     }
@@ -1300,21 +1367,29 @@
         .from("user_profiles")
         .select("user_id, full_name, username, avatar_id, is_public, stats_summary")
         .eq("is_public", true)
-        .limit(50);
+        .limit(200);
       profiles = profs || [];
     }
 
     lbRows = profiles
       .map((p) => {
         const isMe = currentUser && p.user_id === currentUser.id;
-        const st = isMe ? getStatsSummary() : (p.stats_summary || { streak: 0, todayMinutes: 0, totalHours: 0 });
+        const st = isMe ? getStatsSummary() : (p.stats_summary || { streak: 0, todayMinutes: 0, totalMinutes: 0, totalHours: 0 });
         return { ...p, isMe, st };
+      })
+      .filter((r) => {
+        if (leaderboardTab === "friends") return true;
+        const mins = r.st.totalMinutes ?? Math.round((r.st.totalHours || 0) * 60);
+        return mins >= 40 || (r.st.todayMinutes || 0) >= 40 || (r.st.streak || 0) >= 1;
       })
       .sort((a, b) => {
         if ((b.st.streak || 0) !== (a.st.streak || 0)) return (b.st.streak || 0) - (a.st.streak || 0);
-        if ((b.st.totalHours || 0) !== (a.st.totalHours || 0)) return (b.st.totalHours || 0) - (a.st.totalHours || 0);
+        const bMin = b.st.totalMinutes ?? Math.round((b.st.totalHours || 0) * 60);
+        const aMin = a.st.totalMinutes ?? Math.round((a.st.totalHours || 0) * 60);
+        if (bMin !== aMin) return bMin - aMin;
         return (b.st.todayMinutes || 0) - (a.st.todayMinutes || 0);
-      });
+      })
+      .slice(0, 50);
 
     lbLoading = false;
     render();
@@ -1330,7 +1405,7 @@
             <button class="btn-sm ${leaderboardTab === "global" ? "btn-yellow" : ""}" data-lb-tab="global">🌍 Global</button>
           </div>
         </div>
-        <p class="modal-desc">Ranked by 40-min daily study streak 🔥 and total study hours logged.</p>
+        <p class="modal-desc">Top 50 ranked by study time & 40-min daily streak 🔥 (40 min minimum study time to join Global).</p>
 
         ${lbLoading
           ? `<p class="modal-desc">Loading rankings...</p>`
@@ -1430,6 +1505,7 @@
     const classSel = document.getElementById("prof-class");
     const schoolWrap = document.getElementById("prof-schooling-wrap");
     const schoolSel = document.getElementById("prof-schooling");
+    const streamSel = document.getElementById("prof-stream");
     const coachSel = document.getElementById("prof-coaching");
 
     if (closeBtn) closeBtn.classList.toggle("hidden", isMandatory);
@@ -1442,6 +1518,7 @@
       selectedTags = Array.isArray(currentProfile.tags) && currentProfile.tags.length ? [...currentProfile.tags] : ["JEE Aspirant"];
       classSel.value = currentProfile.student_class || "11";
       if (currentProfile.schooling_type) schoolSel.value = currentProfile.schooling_type;
+      if (streamSel) streamSel.value = currentProfile.stream || "jee";
       coachSel.value = currentProfile.coaching_mode || "online";
     } else {
       if (titleEl) titleEl.textContent = "🎓 Set Up Your Profile";
@@ -1451,6 +1528,7 @@
       selectedTags = ["JEE Aspirant"];
       classSel.value = "11";
       schoolSel.value = "school_going";
+      if (streamSel) streamSel.value = "jee";
       coachSel.value = "online";
     }
 
@@ -1879,6 +1957,7 @@
         full_name: fullName,
         username,
         avatar_id: selectedAvatar,
+        stream: document.getElementById("prof-stream")?.value || "jee",
         student_class: profClassSel.value,
         schooling_type: profClassSel.value === "dropper" ? null : document.getElementById("prof-schooling").value,
         coaching_mode: document.getElementById("prof-coaching").value,
@@ -1894,6 +1973,7 @@
       }
 
       document.getElementById("profile-modal").classList.add("hidden");
+      render();
       toast(`🎉 Profile saved, ${fullName}!`);
     });
 
