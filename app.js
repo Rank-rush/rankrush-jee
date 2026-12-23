@@ -69,6 +69,53 @@
     return `${m}m`;
   };
 
+  // ---------- SOFT WEB AUDIO SOUND EFFECTS ----------
+  let audioCtx = null;
+  function playSFX(kind = "tap") {
+    if (state && state.sfxEnabled === false) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+
+      const now = audioCtx.currentTime;
+      const tone = (freqStart, freqEnd, dur, gainPeak, delay = 0, type = "sine") => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freqStart, now + delay);
+        if (freqEnd !== freqStart) {
+          osc.frequency.exponentialRampToValueAtTime(freqEnd, now + delay + dur);
+        }
+        gain.gain.setValueAtTime(0.0001, now + delay);
+        gain.gain.linearRampToValueAtTime(gainPeak, now + delay + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + delay);
+        osc.stop(now + delay + dur + 0.02);
+      };
+
+      if (kind === "check") {
+        tone(560, 880, 0.07, 0.06, 0, "sine");
+      } else if (kind === "uncheck") {
+        tone(420, 290, 0.06, 0.045, 0, "sine");
+      } else if (kind === "complete") {
+        tone(523.25, 523.25, 0.14, 0.06, 0, "triangle");
+        tone(659.25, 659.25, 0.14, 0.06, 0.09, "triangle");
+        tone(783.99, 783.99, 0.24, 0.07, 0.18, "triangle");
+      } else if (kind === "timer") {
+        tone(740, 784, 0.1, 0.055, 0, "sine");
+      } else if (kind === "notif") {
+        tone(587.33, 587.33, 0.08, 0.045, 0, "sine");
+        tone(880, 880, 0.12, 0.05, 0.07, "sine");
+      } else {
+        tone(500, 380, 0.04, 0.035, 0, "sine");
+      }
+    } catch {}
+  }
+
   const toast = (msg, durationMs = 2600) => {
     const box = document.getElementById("toast-container");
     const el = document.createElement("div");
@@ -194,11 +241,13 @@
       else backfillWeightages(parsed.syllabus);
       if (!parsed.tests) parsed.tests = [];
       if (!parsed.studyLogs) parsed.studyLogs = {};
+      if (parsed.sfxEnabled === undefined) parsed.sfxEnabled = true;
       if (!parsed.theme) parsed.theme = "midnight";
       return parsed;
     } catch {
       return {
         theme: "midnight",
+        sfxEnabled: true,
         syllabus: buildDefaultSyllabus(),
         tests: [],
         studyLogs: {}
@@ -430,6 +479,7 @@
       if (timerState.mode !== "stopwatch" && timerState.elapsedSec >= timerState.targetSec) {
         flushTimerToLogs();
         pauseTimer();
+        playSFX("complete");
         toast("🎉 Focus session complete! Great job, Prem!");
       }
       updateTimerDisplayOnly();
@@ -1184,6 +1234,8 @@
         const found = findChapter(chk.dataset.chapId);
         if (found) {
           found.chap[chk.dataset.toggleTask] = chk.checked;
+          const allDone = found.chap.notes && found.chap.dpp && found.chap.module && found.chap.mock && found.chap.totalLectures > 0 && found.chap.watchedLectures >= found.chap.totalLectures;
+          playSFX(allDone ? "complete" : (chk.checked ? "check" : "uncheck"));
           saveState();
           render();
         }
@@ -1199,6 +1251,7 @@
         const total = Math.max(0, Number(found.chap.totalLectures) || 0);
         const next = Math.min(total, Math.max(0, (Number(found.chap.watchedLectures) || 0) + delta));
         found.chap.watchedLectures = next;
+        playSFX(total > 0 && next >= total ? "complete" : (delta > 0 ? "check" : "uncheck"));
         saveState();
         render();
       });
@@ -1275,9 +1328,9 @@
     const startBtn = document.getElementById("btn-timer-start");
     const pauseBtn = document.getElementById("btn-timer-pause");
     const resetBtn = document.getElementById("btn-timer-reset");
-    if (startBtn) startBtn.addEventListener("click", startTimer);
-    if (pauseBtn) pauseBtn.addEventListener("click", pauseTimer);
-    if (resetBtn) resetBtn.addEventListener("click", () => { resetTimer(); toast("⏱️ Session saved to stats!"); });
+    if (startBtn) startBtn.addEventListener("click", () => { playSFX("timer"); startTimer(); });
+    if (pauseBtn) pauseBtn.addEventListener("click", () => { playSFX("timer"); pauseTimer(); });
+    if (resetBtn) resetBtn.addEventListener("click", () => { playSFX("check"); resetTimer(); toast("⏱️ Session saved to stats!"); });
 
     document.querySelectorAll("[data-timer-mode]").forEach((btn) => {
       btn.addEventListener("click", () => setTimerMode(btn.dataset.timerMode));
@@ -1441,6 +1494,7 @@
 
   // ---------- GLOBAL NAVIGATION & MODALS ----------
   function switchNav(view) {
+    playSFX("tap");
     currentView = view;
     document.querySelectorAll(".nav-tab").forEach((t) => {
       t.classList.toggle("active", t.dataset.view === view);
@@ -1748,15 +1802,18 @@
       const panel = document.getElementById("notif-panel");
       panel.classList.toggle("hidden");
       if (!panel.classList.contains("hidden")) {
+        playSFX("notif");
         await refreshNotifications();
         if (window.__currentNotifSig) {
           localStorage.setItem("rankrush_notif_seen_sig", window.__currentNotifSig);
         }
         const badge = document.getElementById("notif-badge");
         if (badge) badge.classList.add("hidden");
+      } else {
+        playSFX("tap");
       }
     });
-    document.getElementById("btn-menu").addEventListener("click", openSidebar);
+    document.getElementById("btn-menu").addEventListener("click", () => { playSFX("tap"); openSidebar(); });
     document.getElementById("btn-close-sidebar").addEventListener("click", closeSidebar);
     document.getElementById("sidebar-backdrop").addEventListener("click", closeSidebar);
 
@@ -2026,6 +2083,18 @@
         toast("Sign in to save privacy settings");
       }
     });
+
+    // Sound Effects Toggle in Settings
+    const sfxToggle = document.getElementById("toggle-sfx");
+    if (sfxToggle) {
+      sfxToggle.checked = state.sfxEnabled !== false;
+      sfxToggle.addEventListener("change", (e) => {
+        state.sfxEnabled = e.target.checked;
+        saveState();
+        if (state.sfxEnabled) playSFX("check");
+        toast(state.sfxEnabled ? "🔊 Sound effects ON" : "🔇 Sound effects muted");
+      });
+    }
 
     // Review Form
     document.getElementById("review-form").addEventListener("submit", async (e) => {
