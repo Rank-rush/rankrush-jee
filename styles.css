@@ -28,6 +28,8 @@
   --phys: #5B9BF8;
   --chem: #F46CA3;
   --math: #8B7CF6;
+  --botany: #22C57E;
+  --zoology: #F5B82E;
 
   --radius: 16px;
   --radius-sm: 10px;
@@ -559,6 +561,18 @@ button:active, .file-label:active {
 .subj-pill.active[data-subj="maths"] {
   background: rgba(139, 124, 246, 0.18);
   color: var(--math);
+}
+.subj-pill.active[data-subj="botany"] {
+  background: rgba(34, 197, 126, 0.18);
+  color: var(--botany);
+}
+.subj-pill.active[data-subj="zoology"] {
+  background: rgba(245, 184, 46, 0.18);
+  color: var(--zoology);
+}
+.subject-pills.neet-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  max-width: 560px;
 }
 
 .subject-controls {
@@ -1833,6 +1847,7 @@ button:active, .file-label:active {
   .nav-lbl { font-size: 0.66rem; font-weight: 600; }
 
   .subject-pills { max-width: 100%; }
+  .subject-pills.neet-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 100%; }
   .subj-pill { padding: 7px 6px; font-size: 0.82rem; }
 
   .chap-checks {
