@@ -9,8 +9,10 @@
   const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
   let currentUser = null;
+  let currentProfile = null;
   let authMode = "signin"; // signin | signup
   let syncTimeout = null;
+  const PENDING_PROFILE_KEY = "rankrush_pending_profile";
 
   // ---------- HELPERS ----------
   const todayISO = () => {
@@ -167,8 +169,53 @@
     }
   }
 
+  async function saveProfileToCloud(user, profile) {
+    if (!sb || !user || !profile) return;
+    const row = {
+      user_id: user.id,
+      email: user.email,
+      full_name: profile.full_name,
+      student_class: profile.student_class,
+      schooling_type: profile.student_class === "dropper" ? null : profile.schooling_type,
+      coaching_mode: profile.coaching_mode,
+      updated_at: new Date().toISOString()
+    };
+    const { data, error } = await sb
+      .from("user_profiles")
+      .upsert(row, { onConflict: "user_id" })
+      .select()
+      .single();
+    if (!error && data) {
+      currentProfile = data;
+      localStorage.removeItem(PENDING_PROFILE_KEY);
+      updateAuthUI();
+    }
+  }
+
   async function loadFromCloud(user) {
     if (!sb || !user) return;
+
+    // 1. Load or create user_profiles
+    const pendingRaw = localStorage.getItem(PENDING_PROFILE_KEY);
+    const { data: profData } = await sb
+      .from("user_profiles")
+      .select("*")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (profData) {
+      currentProfile = profData;
+      localStorage.removeItem(PENDING_PROFILE_KEY);
+      updateAuthUI();
+    } else if (pendingRaw) {
+      try {
+        await saveProfileToCloud(user, JSON.parse(pendingRaw));
+      } catch {}
+    } else if (user.user_metadata && user.user_metadata.full_name) {
+      await saveProfileToCloud(user, user.user_metadata);
+    }
+
+    // 2. Load or push user_progress
     const { data, error } = await sb
       .from("user_progress")
       .select("data")
@@ -198,16 +245,42 @@
     const outView = document.getElementById("auth-signed-out-view");
     const inView = document.getElementById("auth-signed-in-view");
     const emailEl = document.getElementById("auth-user-email");
+    const profBox = document.getElementById("auth-profile-summary");
 
     if (currentUser) {
-      if (labelEl) labelEl.textContent = "Synced";
+      const firstName = currentProfile?.full_name ? currentProfile.full_name.split(" ")[0] : "Synced";
+      if (labelEl) labelEl.textContent = firstName;
       if (outView) outView.classList.add("hidden");
       if (inView) inView.classList.remove("hidden");
       if (emailEl) emailEl.textContent = currentUser.email || "User";
+
+      if (profBox && currentProfile) {
+        const clsLabel = currentProfile.student_class === "dropper"
+          ? "Dropper"
+          : `Class ${currentProfile.student_class}th`;
+        const schLabel = currentProfile.schooling_type === "dummy"
+          ? "Dummy School"
+          : currentProfile.schooling_type === "school_going"
+            ? "School Going"
+            : null;
+        const coachLabel = currentProfile.coaching_mode === "online"
+          ? "Online Coaching"
+          : "Offline Coaching";
+
+        profBox.innerHTML = `
+          <div>👤 <strong>${escapeHTML(currentProfile.full_name)}</strong></div>
+          <div>🎓 ${clsLabel}${schLabel ? ` • ${schLabel}` : ""}</div>
+          <div>💻 ${coachLabel}</div>
+        `;
+        profBox.classList.remove("hidden");
+      } else if (profBox) {
+        profBox.classList.add("hidden");
+      }
     } else {
       if (labelEl) labelEl.textContent = "Login";
       if (outView) outView.classList.remove("hidden");
       if (inView) inView.classList.add("hidden");
+      if (profBox) profBox.classList.add("hidden");
     }
   }
 
@@ -1185,13 +1258,28 @@
     const tabSignUp = document.getElementById("tab-signup");
     const authSubmitBtn = document.getElementById("auth-submit-btn");
     const authMsg = document.getElementById("auth-msg");
+    const signupFields = document.getElementById("signup-profile-fields");
+    const authNameInput = document.getElementById("auth-name");
+    const authClassSelect = document.getElementById("auth-class");
+    const authSchoolingWrap = document.getElementById("auth-schooling-wrap");
+    const authSchoolingSelect = document.getElementById("auth-schooling");
+    const authCoachingSelect = document.getElementById("auth-coaching");
+
+    const toggleSchoolingVisibility = () => {
+      const isDropper = authClassSelect.value === "dropper";
+      authSchoolingWrap.classList.toggle("hidden", isDropper);
+    };
+    authClassSelect.addEventListener("change", toggleSchoolingVisibility);
 
     const setAuthMode = (mode) => {
       authMode = mode;
       tabSignIn.classList.toggle("active", mode === "signin");
       tabSignUp.classList.toggle("active", mode === "signup");
+      signupFields.classList.toggle("hidden", mode !== "signup");
+      authNameInput.required = mode === "signup";
       authSubmitBtn.textContent = mode === "signin" ? "🚀 Sign In & Sync" : "✨ Create Account";
       authMsg.classList.add("hidden");
+      toggleSchoolingVisibility();
     };
 
     tabSignIn.addEventListener("click", () => setAuthMode("signin"));
@@ -1206,11 +1294,52 @@
       const email = document.getElementById("auth-email").value.trim();
       const password = document.getElementById("auth-password").value;
       authMsg.classList.remove("hidden", "error", "success");
-      authMsg.textContent = "⏳ Please wait...";
 
-      const res = authMode === "signin"
-        ? await sb.auth.signInWithPassword({ email, password })
-        : await sb.auth.signUp({ email, password });
+      if (authMode === "signup") {
+        const fullName = authNameInput.value.trim();
+        if (!fullName) {
+          authMsg.classList.add("error");
+          authMsg.textContent = "Please enter your full name.";
+          return;
+        }
+        const profilePayload = {
+          full_name: fullName,
+          student_class: authClassSelect.value,
+          schooling_type: authClassSelect.value === "dropper" ? null : authSchoolingSelect.value,
+          coaching_mode: authCoachingSelect.value
+        };
+        localStorage.setItem(PENDING_PROFILE_KEY, JSON.stringify(profilePayload));
+
+        authMsg.textContent = "⏳ Creating account...";
+        const res = await sb.auth.signUp({
+          email,
+          password,
+          options: { data: profilePayload }
+        });
+
+        if (res.error) {
+          authMsg.classList.add("error");
+          authMsg.textContent = res.error.message;
+          return;
+        }
+
+        if (!res.data.session) {
+          authMsg.classList.add("success");
+          authMsg.textContent = "✅ Account created! Check your email to confirm, then sign in.";
+          return;
+        }
+
+        currentUser = res.data.user;
+        await saveProfileToCloud(currentUser, profilePayload);
+        await loadFromCloud(currentUser);
+        updateAuthUI();
+        document.getElementById("auth-modal").classList.add("hidden");
+        toast(`👋 Welcome, ${fullName}!`);
+        return;
+      }
+
+      authMsg.textContent = "⏳ Signing in...";
+      const res = await sb.auth.signInWithPassword({ email, password });
 
       if (res.error) {
         authMsg.classList.add("error");
@@ -1218,17 +1347,11 @@
         return;
       }
 
-      if (authMode === "signup" && !res.data.session) {
-        authMsg.classList.add("success");
-        authMsg.textContent = "✅ Account created! Check your email to confirm, then sign in.";
-        return;
-      }
-
       currentUser = res.data.user;
       updateAuthUI();
       await loadFromCloud(currentUser);
       document.getElementById("auth-modal").classList.add("hidden");
-      toast(`👋 Welcome, ${currentUser.email}!`);
+      toast(`👋 Welcome back, ${currentProfile?.full_name || currentUser.email}!`);
     });
 
     document.getElementById("btn-sync-now").addEventListener("click", () => syncToCloud(true));
@@ -1236,6 +1359,7 @@
       if (!sb) return;
       await sb.auth.signOut();
       currentUser = null;
+      currentProfile = null;
       updateAuthUI();
       document.getElementById("auth-modal").classList.add("hidden");
       toast("👋 Signed out (local mode active)");
