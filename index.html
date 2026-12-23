@@ -108,6 +108,36 @@
           <button type="button" class="mode-btn" id="tab-signup">Create Account</button>
         </div>
         <form id="auth-form" class="funky-form" style="margin-top:12px;">
+          <div id="signup-profile-fields" class="funky-form hidden">
+            <label>
+              <span>Full Name *</span>
+              <input type="text" id="auth-name" placeholder="e.g. Prem Sharma" />
+            </label>
+            <div class="form-row">
+              <label>
+                <span>Class *</span>
+                <select id="auth-class">
+                  <option value="11">Class 11th</option>
+                  <option value="12">Class 12th</option>
+                  <option value="dropper">Dropper</option>
+                </select>
+              </label>
+              <label id="auth-schooling-wrap">
+                <span>Schooling *</span>
+                <select id="auth-schooling">
+                  <option value="school_going">School Going</option>
+                  <option value="dummy">Dummy</option>
+                </select>
+              </label>
+            </div>
+            <label>
+              <span>Coaching Mode *</span>
+              <select id="auth-coaching">
+                <option value="online">Online Coaching</option>
+                <option value="offline">Offline Coaching</option>
+              </select>
+            </label>
+          </div>
           <label>
             <span>Email *</span>
             <input type="email" id="auth-email" placeholder="prem@example.com" required />
@@ -123,6 +153,7 @@
       </div>
       <div id="auth-signed-in-view" class="hidden">
         <p class="modal-desc">Signed in as <strong id="auth-user-email">...</strong></p>
+        <div id="auth-profile-summary" class="profile-summary-box hidden"></div>
         <p class="modal-desc" id="auth-sync-status">☁️ Your progress is synced to Supabase Cloud.</p>
         <div class="modal-actions-col">
           <button id="btn-sync-now" class="btn-secondary">🔄 Sync Now</button>
