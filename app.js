@@ -1314,7 +1314,10 @@
         const res = await sb.auth.signUp({
           email,
           password,
-          options: { data: profilePayload }
+          options: {
+            data: profilePayload,
+            emailRedirectTo: window.location.origin
+          }
         });
 
         if (res.error) {
