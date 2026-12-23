@@ -178,6 +178,7 @@
         <div id="auth-profile-summary" class="profile-summary-box hidden"></div>
         <p class="modal-desc" id="auth-sync-status">☁️ Your progress is synced to Supabase Cloud.</p>
         <div class="modal-actions-col">
+          <button id="btn-edit-profile" class="btn-chip btn-yellow" style="width:100%;padding:10px 16px;font-size:0.92rem;">✏️ Edit Profile (Class / Coaching)</button>
           <button id="btn-sync-now" class="btn-secondary">🔄 Sync Now</button>
           <button id="btn-signout" class="btn-danger">🚪 Sign Out</button>
         </div>
@@ -190,6 +191,7 @@
     <div class="modal-card" style="max-width:430px;">
       <div class="modal-header">
         <h2 id="profile-modal-title">🎓 Complete Your Profile</h2>
+        <button class="btn-icon modal-close" data-close="profile-modal">✕</button>
       </div>
       <p class="modal-desc">Tell us a bit about your JEE prep so we can save your profile.</p>
       <form id="profile-form" class="funky-form">
