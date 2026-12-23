@@ -103,10 +103,32 @@
         <button class="btn-icon modal-close" data-close="auth-modal">✕</button>
       </div>
       <div id="auth-signed-out-view">
-        <div class="auth-tabs">
+        <div class="auth-tabs" style="grid-template-columns:repeat(3,1fr);">
           <button type="button" class="mode-btn active" id="tab-signin">Sign In</button>
-          <button type="button" class="mode-btn" id="tab-signup">Create Account</button>
+          <button type="button" class="mode-btn" id="tab-signup">Sign Up</button>
+          <button type="button" class="mode-btn" id="tab-otp">✉️ Code</button>
         </div>
+
+        <button type="button" id="btn-google-login" class="btn-secondary" style="width:100%;margin-top:10px;background:#FFFFFF;color:#18181B;">
+          🔵 Continue with Google
+        </button>
+
+        <div id="auth-otp-panel" class="funky-form hidden" style="margin-top:12px;">
+          <label>
+            <span>Gmail / Email *</span>
+            <input type="email" id="otp-email" placeholder="prem@gmail.com" />
+          </label>
+          <button type="button" id="btn-send-otp" class="btn-primary">📩 Send 6-Digit Code</button>
+          <div id="otp-verify-box" class="funky-form hidden">
+            <label>
+              <span>Enter 6-Digit Code from Gmail *</span>
+              <input type="text" id="otp-code" placeholder="123456" maxlength="8" inputmode="numeric" />
+            </label>
+            <button type="button" id="btn-verify-otp" class="btn-primary">✅ Verify & Sign In</button>
+          </div>
+          <div id="otp-msg" class="auth-msg hidden"></div>
+        </div>
+
         <form id="auth-form" class="funky-form" style="margin-top:12px;">
           <div id="signup-profile-fields" class="funky-form hidden">
             <label>
@@ -148,8 +170,8 @@
           </label>
           <div id="auth-msg" class="auth-msg hidden"></div>
           <button type="submit" id="auth-submit-btn" class="btn-primary">🚀 Sign In & Sync</button>
-          <button type="button" id="btn-continue-offline" class="btn-sm" style="text-align:center;">Continue Offline (Local Only)</button>
         </form>
+        <button type="button" id="btn-continue-offline" class="btn-sm" style="width:100%;margin-top:8px;text-align:center;">Continue Offline (Local Only)</button>
       </div>
       <div id="auth-signed-in-view" class="hidden">
         <p class="modal-desc">Signed in as <strong id="auth-user-email">...</strong></p>
@@ -160,6 +182,47 @@
           <button id="btn-signout" class="btn-danger">🚪 Sign Out</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- COMPLETE PROFILE MODAL (for Google / OTP first-time users) -->
+  <div id="profile-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+    <div class="modal-card" style="max-width:430px;">
+      <div class="modal-header">
+        <h2 id="profile-modal-title">🎓 Complete Your Profile</h2>
+      </div>
+      <p class="modal-desc">Tell us a bit about your JEE prep so we can save your profile.</p>
+      <form id="profile-form" class="funky-form">
+        <label>
+          <span>Full Name *</span>
+          <input type="text" id="prof-name" placeholder="e.g. Prem Sharma" required />
+        </label>
+        <div class="form-row">
+          <label>
+            <span>Class *</span>
+            <select id="prof-class">
+              <option value="11">Class 11th</option>
+              <option value="12">Class 12th</option>
+              <option value="dropper">Dropper</option>
+            </select>
+          </label>
+          <label id="prof-schooling-wrap">
+            <span>Schooling *</span>
+            <select id="prof-schooling">
+              <option value="school_going">School Going</option>
+              <option value="dummy">Dummy</option>
+            </select>
+          </label>
+        </div>
+        <label>
+          <span>Coaching Mode *</span>
+          <select id="prof-coaching">
+            <option value="online">Online Coaching</option>
+            <option value="offline">Offline Coaching</option>
+          </select>
+        </label>
+        <button type="submit" class="btn-primary">💾 Save Profile</button>
+      </form>
     </div>
   </div>
 
