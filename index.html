@@ -510,6 +510,21 @@
     </div>
   </div>
 
+  <!-- DELETE PLAN WARNING MODAL -->
+  <div id="delete-plan-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="delete-plan-title">
+    <div class="modal-card" style="max-width:400px;">
+      <div class="modal-header">
+        <h2 id="delete-plan-title">⚠️ Delete Study Plan?</h2>
+        <button class="btn-icon modal-close" data-close="delete-plan-modal">✕</button>
+      </div>
+      <p class="modal-desc">Are you sure you want to delete your current weekly study plan? All planned tasks for this week will be removed.</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button type="button" class="btn-secondary modal-close" data-close="delete-plan-modal">Cancel</button>
+        <button type="button" id="btn-confirm-delete-plan" class="btn-danger">🗑️ Yes, Delete</button>
+      </div>
+    </div>
+  </div>
+
   <!-- WEEKLY PROGRESS SUMMARY MODAL -->
   <div id="weekly-report-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="weekly-report-title">
     <div class="modal-card" style="max-width:460px;">
