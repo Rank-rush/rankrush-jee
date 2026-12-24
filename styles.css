@@ -562,6 +562,14 @@ button:active, .file-label:active {
   background: rgba(139, 124, 246, 0.18);
   color: var(--math);
 }
+.subject-pills.neet-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  max-width: 560px;
+}
+.subject-pills.pcmbz-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  max-width: 680px;
+}
 .subj-pill.active[data-subj="botany"] {
   background: rgba(34, 197, 126, 0.18);
   color: var(--botany);
@@ -1553,8 +1561,7 @@ button:active, .file-label:active {
   position: fixed;
   inset: 0;
   z-index: 115;
-  background: rgba(4, 7, 15, 0.6);
-  backdrop-filter: blur(4px);
+  background: rgba(4, 7, 15, 0.72);
 }
 
 .right-sidebar {
@@ -1571,6 +1578,55 @@ button:active, .file-label:active {
   flex-direction: column;
   padding: 18px;
   gap: 16px;
+  transform: translateX(105%);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+  pointer-events: none;
+}
+
+.right-sidebar.is-open {
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+.test-chap-picker {
+  max-height: 185px;
+  overflow-y: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.test-chap-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+.test-chap-opt:hover {
+  background: var(--surface-hover);
+}
+
+.report-preview {
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  color: var(--ink);
+  max-height: 300px;
+  overflow-y: auto;
 }
 
 .sidebar-top {
@@ -1989,6 +2045,7 @@ button:active, .file-label:active {
 
   .subject-pills { max-width: 100%; }
   .subject-pills.neet-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 100%; }
+  .subject-pills.pcmbz-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 100%; }
   .subj-pill { padding: 7px 6px; font-size: 0.82rem; }
 
   .chap-checks {
