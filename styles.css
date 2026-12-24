@@ -1707,6 +1707,63 @@ button:active, .file-label:active {
   display: none !important;
 }
 
+/* ---------- INTRO VIDEO OVERLAY ---------- */
+.intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: #070B14;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.intro-video {
+  width: 100%;
+  max-width: 1040px;
+  max-height: 86vh;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+  background: #070B14;
+  object-fit: contain;
+}
+
+.intro-controls-top {
+  position: fixed;
+  top: 18px;
+  left: 18px;
+  right: 18px;
+  z-index: 310;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  pointer-events: none;
+}
+
+.intro-ctrl-btn {
+  pointer-events: auto;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(13, 19, 34, 0.85);
+  backdrop-filter: blur(8px);
+  color: #F1F5F9;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.intro-cancel-btn {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #FCA5A5;
+}
+
+.intro-cancel-btn:hover {
+  background: #EF4444;
+  color: #FFFFFF;
+}
+
 /* ---------- FOOTER ---------- */
 .app-footer {
   margin-top: 8px;
