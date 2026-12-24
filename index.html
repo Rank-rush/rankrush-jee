@@ -16,6 +16,17 @@
 <body>
   <div class="bg-grid" aria-hidden="true"></div>
 
+  <!-- INTRO STORY VIDEO OVERLAY (Plays on every open, Landing & Home) -->
+  <div id="intro-video-overlay" class="intro-overlay" role="dialog" aria-modal="true" aria-label="RankRush Intro Video">
+    <div class="intro-controls-top">
+      <button id="btn-mute-intro" class="intro-ctrl-btn" title="Unmute / Mute video">🔇 Unmute</button>
+      <button id="btn-close-intro" class="intro-ctrl-btn intro-cancel-btn" title="Stop and close video" aria-label="Cancel video">✕ Skip</button>
+    </div>
+    <video id="intro-video-el" class="intro-video" autoplay muted playsinline preload="auto">
+      <source src="intro-story.mp4" type="video/mp4" />
+    </video>
+  </div>
+
   <!-- LANDING PAGE (Shown to new/signed-out visitors) -->
   <section id="landing-page" class="landing-shell hidden" aria-label="Welcome to RankRush">
     <header class="landing-nav">
