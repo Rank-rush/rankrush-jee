@@ -760,12 +760,37 @@ button:active, .file-label:active {
 
 .plan-day-card {
   background: var(--surface-alt);
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--border);
   border-radius: 12px;
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.plan-day-card.goal-met {
+  border-color: var(--green);
+  background: rgba(34, 197, 126, 0.1);
+}
+
+.plan-day-card.goal-missed {
+  border-color: var(--danger);
+  background: rgba(239, 68, 68, 0.09);
+}
+
+.plan-status-pill {
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+.plan-status-pill.met {
+  background: rgba(34, 197, 126, 0.2);
+  color: #6EE7B7;
+}
+.plan-status-pill.missed {
+  background: rgba(239, 68, 68, 0.2);
+  color: #FCA5A5;
 }
 
 .plan-day-head {
