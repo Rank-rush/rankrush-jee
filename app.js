@@ -3047,21 +3047,42 @@
     if (introOverlay) introOverlay.classList.add("hidden");
   };
 
+  const syncIntroMuteBtn = () => {
+    if (!btnMuteIntro || !introVideo) return;
+    btnMuteIntro.textContent = introVideo.muted ? "🔇 Unmute" : "🔊 Mute";
+    btnMuteIntro.setAttribute("aria-label", introVideo.muted ? "Unmute video" : "Mute video");
+  };
+
   if (btnCloseIntro) {
     btnCloseIntro.addEventListener("click", closeIntroVideo);
   }
   if (btnMuteIntro && introVideo) {
     btnMuteIntro.addEventListener("click", () => {
       introVideo.muted = !introVideo.muted;
-      btnMuteIntro.textContent = introVideo.muted ? "🔇 Unmute" : "🔊 Mute";
+      syncIntroMuteBtn();
     });
   }
   if (introVideo && introOverlay && !sessionStorage.getItem("rankrush_intro_played")) {
     sessionStorage.setItem("rankrush_intro_played", "1");
     introOverlay.classList.remove("hidden");
     introVideo.preload = "auto";
+    introVideo.muted = false;
+    syncIntroMuteBtn();
     introVideo.addEventListener("ended", closeIntroVideo);
-    introVideo.play().catch(() => {});
+    introVideo.play().catch(() => {
+      // Browser blocked unmuted autoplay before user gesture: fall back to muted play
+      // and unmute automatically on first tap/click anywhere on the video overlay.
+      introVideo.muted = true;
+      syncIntroMuteBtn();
+      introVideo.play().catch(() => {});
+      const unlockSound = (ev) => {
+        if (ev.target && ev.target.closest && ev.target.closest(".intro-controls-top")) return;
+        if (introOverlay.classList.contains("hidden")) return;
+        introVideo.muted = false;
+        syncIntroMuteBtn();
+      };
+      introOverlay.addEventListener("click", unlockSound, { once: true });
+    });
   }
 
   applyTheme(state.theme || "midnight");
