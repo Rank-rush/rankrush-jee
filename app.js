@@ -243,9 +243,11 @@
       if (!raw) {
         return {
           theme: "midnight",
+          sfxEnabled: true,
           syllabus: buildDefaultSyllabus(),
           tests: [],
-          studyLogs: {}
+          studyLogs: {},
+          planSettings: { examDate: "", dailyHours: 4, weeklyPlan: [] }
         };
       }
       const parsed = JSON.parse(raw);
@@ -253,6 +255,7 @@
       else backfillWeightages(parsed.syllabus);
       if (!parsed.tests) parsed.tests = [];
       if (!parsed.studyLogs) parsed.studyLogs = {};
+      if (!parsed.planSettings) parsed.planSettings = { examDate: "", dailyHours: 4, weeklyPlan: [] };
       if (parsed.sfxEnabled === undefined) parsed.sfxEnabled = true;
       if (!parsed.theme) parsed.theme = "midnight";
       return parsed;
@@ -262,7 +265,8 @@
         sfxEnabled: true,
         syllabus: buildDefaultSyllabus(),
         tests: [],
-        studyLogs: {}
+        studyLogs: {},
+        planSettings: { examDate: "", dailyHours: 4, weeklyPlan: [] }
       };
     }
   }
@@ -439,6 +443,115 @@
     const shell = document.getElementById("app-shell");
     if (land) land.classList.toggle("hidden", !show);
     if (shell) shell.classList.toggle("hidden", show);
+  }
+
+  // ---------- SPACED REPETITION & WEEKLY PLAN HELPERS ----------
+  const REV_INTERVALS = [1, 3, 7, 14, 30];
+
+  function addDaysISO(baseISO, days) {
+    const d = new Date(baseISO + "T00:00:00");
+    d.setDate(d.getDate() + days);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function markChapterRevised(chapId) {
+    const found = findChapter(chapId);
+    if (!found) return;
+    const c = found.chap;
+    const today = todayISO();
+    const count = Number(c.revCount) || 0;
+    const interval = c.strength === "weak" ? 1 : REV_INTERVALS[Math.min(count, REV_INTERVALS.length - 1)];
+    c.revCount = count + 1;
+    c.lastRevised = today;
+    c.nextReview = addDaysISO(today, interval);
+    playSFX("complete");
+    saveState();
+    render();
+    toast(`🔄 Revised! Next review in ${interval}d (${c.nextReview})`);
+  }
+
+  function getDueRevisions() {
+    const today = todayISO();
+    const classes = isClass11Only() ? ["11"] : ["11", "12"];
+    const subjs = getActiveSubjects();
+    const due = [];
+
+    classes.forEach((cls) => {
+      subjs.forEach((subj) => {
+        (state.syllabus[cls]?.[subj] || []).forEach((c) => {
+          const started = c.notes || c.dpp || c.module || c.mock || (c.watchedLectures > 0) || (c.revCount > 0);
+          if (!started) return;
+          if (!c.nextReview || c.nextReview <= today) {
+            due.push({ cls, subj, chap: c });
+          }
+        });
+      });
+    });
+
+    return due.sort((a, b) => {
+      const wA = a.chap.strength === "weak" ? 0 : 1;
+      const wB = b.chap.strength === "weak" ? 0 : 1;
+      if (wA !== wB) return wA - wB;
+      return (Number(b.chap.weightage) || 0) - (Number(a.chap.weightage) || 0);
+    });
+  }
+
+  function generateWeeklyStudyPlan(examDate, dailyHours) {
+    const hrs = Math.max(1, Math.min(16, Number(dailyHours) || 4));
+    const classes = isClass11Only() ? ["11"] : ["11", "12"];
+    const subjs = getActiveSubjects();
+    const pool = [];
+
+    classes.forEach((cls) => {
+      subjs.forEach((subj) => {
+        (state.syllabus[cls]?.[subj] || []).forEach((c) => {
+          const lecDone = c.totalLectures > 0 && c.watchedLectures >= c.totalLectures;
+          const allDone = c.notes && c.dpp && c.module && c.mock && lecDone;
+          if (allDone && c.strength !== "weak") return;
+
+          let score = Number(c.weightage) || 3;
+          if (c.strength === "weak") score += 12;
+          else if (c.strength === "medium" || !c.strength) score += 4;
+          if (c.priority === "high") score += 5;
+          if (!c.nextReview || c.nextReview <= todayISO()) score += 3;
+          pool.push({ cls, subj, chap: c, score });
+        });
+      });
+    });
+
+    pool.sort((a, b) => b.score - a.score);
+    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const tasksPerDay = hrs >= 7 ? 3 : hrs >= 4 ? 2 : 1;
+    const plan = [];
+    let idx = 0;
+
+    days.forEach((dayName) => {
+      const dayTasks = [];
+      for (let k = 0; k < tasksPerDay && pool.length > 0; k++) {
+        const item = pool[idx % pool.length];
+        idx++;
+        const hrsSlice = Math.max(1, Math.round((hrs / tasksPerDay) * 10) / 10);
+        const tag = item.chap.strength === "weak" ? "Weak" : (item.chap.priority === "high" ? "High-Yield" : "Core");
+        dayTasks.push({
+          id: uid(),
+          chapId: item.chap.id,
+          title: `${item.chap.name} (${item.cls}th ${SUBJECT_META[item.subj].short})`,
+          hours: hrsSlice,
+          tag,
+          done: false
+        });
+      }
+      plan.push({ day: dayName, tasks: dayTasks });
+    });
+
+    if (!state.planSettings) state.planSettings = {};
+    state.planSettings.examDate = examDate || "";
+    state.planSettings.dailyHours = hrs;
+    state.planSettings.weeklyPlan = plan;
+    saveState();
+    playSFX("complete");
+    render();
+    toast("🗓️ Personal weekly study plan generated!");
   }
 
   // ---------- UI / ROUTER STATE ----------
@@ -767,6 +880,73 @@
         </div>`}
       </div>
 
+      ${(() => {
+        const dueRevs = getDueRevisions();
+        const ps = state.planSettings || { examDate: "", dailyHours: 4, weeklyPlan: [] };
+        const daysToExam = ps.examDate
+          ? Math.max(0, Math.round((new Date(ps.examDate + "T00:00:00") - new Date(today + "T00:00:00")) / 86400000))
+          : null;
+
+        return `
+          <div class="grid-2" style="margin-top:16px;">
+            <div class="card">
+              <div class="card-title">
+                <span>🔄 Revision Queue (${dueRevs.length} due)</span>
+                <span class="test-meta">Spaced: 1d → 3d → 7d → 14d</span>
+              </div>
+              ${dueRevs.length === 0
+                ? `<p style="color:var(--ink-muted);font-size:0.86rem;">No chapters due for revision right now! Start a chapter or mark chapters Weak/Medium to schedule spaced reviews.</p>`
+                : `<div class="test-list" style="max-height:280px;">
+                    ${dueRevs.slice(0, 8).map((item) => `
+                      <div class="test-item">
+                        <div>
+                          <strong>${escapeHTML(item.chap.name)}</strong>
+                          <div class="test-meta">${item.cls}th ${SUBJECT_META[item.subj].short} • ${item.chap.strength === "weak" ? "🔴 Weak" : "⚡ Due"} • Rev ${item.chap.revCount || 0}×</div>
+                        </div>
+                        <button class="btn-primary" style="padding:5px 11px;font-size:0.76rem;white-space:nowrap;" data-revise-chap="${item.chap.id}">✓ Revised</button>
+                      </div>
+                    `).join("")}
+                  </div>`
+              }
+            </div>
+
+            <div class="card">
+              <div class="card-title">
+                <span>🗓️ Personal Weekly Study Plan</span>
+                ${daysToExam !== null ? `<span class="pill-tag">${daysToExam}d to exam</span>` : ""}
+              </div>
+              <form id="weekly-plan-form" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;">
+                <label style="flex:1;min-width:130px;font-size:0.74rem;color:var(--ink-muted);font-weight:600;">
+                  Exam Date
+                  <input type="date" id="plan-exam-date" value="${escapeHTML(ps.examDate || "")}" style="width:100%;margin-top:3px;padding:7px 9px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface-alt);color:var(--ink);" />
+                </label>
+                <label style="width:100px;font-size:0.74rem;color:var(--ink-muted);font-weight:600;">
+                  Hours / Day
+                  <input type="number" id="plan-daily-hours" min="1" max="16" value="${ps.dailyHours || 4}" style="width:100%;margin-top:3px;padding:7px 9px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface-alt);color:var(--ink);" />
+                </label>
+                <button type="submit" class="btn-primary" style="padding:8px 14px;">✨ Generate</button>
+              </form>
+              ${(!ps.weeklyPlan || ps.weeklyPlan.length === 0)
+                ? `<p style="color:var(--ink-muted);font-size:0.84rem;margin-top:12px;">Enter your exam date & daily hours to build a personalized 7-day plan prioritizing your weak & high-yield chapters.</p>`
+                : `<div class="plan-grid">
+                    ${ps.weeklyPlan.map((d, dIdx) => `
+                      <div class="plan-day-card">
+                        <div class="plan-day-head"><span>${d.day}</span><span>${d.tasks.reduce((a, t) => a + (Number(t.hours) || 0), 0)}h</span></div>
+                        ${d.tasks.map((t, tIdx) => `
+                          <label class="plan-task-row ${t.done ? "done" : ""}">
+                            <input type="checkbox" data-plan-day="${dIdx}" data-plan-task="${tIdx}" ${t.done ? "checked" : ""} style="margin-top:3px;accent-color:var(--accent);" />
+                            <span>${escapeHTML(t.title)} <strong>(${t.hours}h · ${t.tag})</strong></span>
+                          </label>
+                        `).join("")}
+                      </div>
+                    `).join("")}
+                  </div>`
+              }
+            </div>
+          </div>
+        `;
+      })()}
+
       <div class="grid-2" style="margin-top:18px;">
         <div class="card">
           <div class="card-title">
@@ -897,9 +1077,11 @@
                       <div class="chap-title">${escapeHTML(c.name)}</div>
                       <div class="chap-badges">
                         ${c.weightage > 0
-                          ? `<span class="weight-badge ${c.priority || "medium"}" title="Estimated JEE Main weightage (2024-2025)">${c.priority === "high" ? "🔥" : c.priority === "medium" ? "⚡" : "•"} ${c.weightage}% Weightage</span>`
+                          ? `<span class="weight-badge ${c.priority || "medium"}" title="Estimated weightage">${c.priority === "high" ? "🔥" : c.priority === "medium" ? "⚡" : "•"} ${c.weightage}%</span>`
                           : `<span class="weight-badge low">Custom</span>`
                         }
+                        <button type="button" class="strength-btn ${c.strength || "medium"}" data-cycle-strength="${c.id}" title="Click to toggle Weak / Medium / Strong">${c.strength === "weak" ? "🔴 Weak" : c.strength === "strong" ? "🟢 Strong" : "🟡 Medium"}</button>
+                        <button type="button" class="btn-sm" style="padding:2px 8px;font-size:0.68rem;" data-revise-chap="${c.id}" title="Log spaced revision">🔄 Rev ${c.revCount || 0}×</button>
                         ${c.custom ? `<button class="chap-del-btn" data-del-chap="${c.id}">🗑️ Remove</button>` : ""}
                       </div>
                     </div>
@@ -1388,6 +1570,47 @@
       btn.addEventListener("click", () => {
         leaderboardTab = btn.dataset.lbTab;
         loadLeaderboardData();
+      });
+    });
+
+    // Spaced Revision & Chapter Strength events
+    document.querySelectorAll("[data-revise-chap]").forEach((btn) => {
+      btn.addEventListener("click", () => markChapterRevised(btn.dataset.reviseChap));
+    });
+    document.querySelectorAll("[data-cycle-strength]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const found = findChapter(btn.dataset.cycleStrength);
+        if (!found) return;
+        const order = ["medium", "weak", "strong"];
+        const cur = found.chap.strength || "medium";
+        found.chap.strength = order[(order.indexOf(cur) + 1) % order.length];
+        playSFX("tap");
+        saveState();
+        render();
+      });
+    });
+
+    // Weekly Plan events
+    const planForm = document.getElementById("weekly-plan-form");
+    if (planForm) {
+      planForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const examDate = document.getElementById("plan-exam-date").value;
+        const dailyHrs = document.getElementById("plan-daily-hours").value;
+        generateWeeklyStudyPlan(examDate, dailyHrs);
+      });
+    }
+    document.querySelectorAll("[data-plan-day]").forEach((chk) => {
+      chk.addEventListener("change", () => {
+        const dIdx = Number(chk.dataset.planDay);
+        const tIdx = Number(chk.dataset.planTask);
+        const t = state.planSettings?.weeklyPlan?.[dIdx]?.tasks?.[tIdx];
+        if (t) {
+          t.done = chk.checked;
+          playSFX(chk.checked ? "check" : "uncheck");
+          saveState();
+          render();
+        }
       });
     });
   }
