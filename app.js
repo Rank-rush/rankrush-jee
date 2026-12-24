@@ -526,77 +526,118 @@
     });
   }
 
-  function generateWeeklyStudyPlan(examDate, dailyHours) {
+  function generateWeeklyStudyPlan(examDate, dailyHours, silent = false) {
     const hrs = Math.max(1, Math.min(16, Number(dailyHours) || 4));
     const classes = isClass11Only() ? ["11"] : ["11", "12"];
     const subjs = getActiveSubjects();
     const today = todayISO();
 
-    // Collect chapters coming in upcoming tests
-    const testChapIds = new Set();
-    const testChapNames = new Set();
-    (state.tests || []).forEach((t) => {
-      if (!t.done && t.date >= today) {
-        (t.chapters || []).forEach((tc) => {
-          if (tc.id) testChapIds.add(tc.id);
-          if (tc.name) testChapNames.add(tc.name);
+    // Build next 7 real calendar dates starting today
+    const weekDates = [];
+    for (let i = 0; i < 7; i++) {
+      const iso = addDaysISO(today, i);
+      const dObj = new Date(iso + "T00:00:00");
+      const dayLbl = `${dObj.toLocaleDateString("default", { weekday: "short" })} (${dObj.toLocaleDateString("default", { month: "short", day: "numeric" })})`;
+      weekDates.push({ iso, day: dayLbl, tasks: [], usedHours: 0 });
+    }
+
+    // 1. Place upcoming tests & schedule their exact chapters on days BEFORE each test
+    const upcomingTests = (state.tests || [])
+      .filter((t) => !t.done && t.date >= today)
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    const scheduledTestChapIds = new Set();
+
+    upcomingTests.forEach((t) => {
+      const testDayIdx = weekDates.findIndex((wd) => wd.iso === t.date);
+      if (testDayIdx !== -1) {
+        weekDates[testDayIdx].tasks.push({
+          id: uid(),
+          chapId: null,
+          title: `📝 TEST DAY: ${t.name}`,
+          hours: 0,
+          tag: t.type || "Test",
+          done: false
         });
       }
+
+      const prepEndIdx = testDayIdx === -1 ? 6 : Math.max(0, testDayIdx - 1);
+      const chaps = Array.isArray(t.chapters) ? t.chapters : [];
+      chaps.forEach((tc, cIdx) => {
+        scheduledTestChapIds.add(tc.id);
+        // Spread test chapters across days 0..prepEndIdx
+        const targetDay = weekDates[cIdx % (prepEndIdx + 1)];
+        const sliceHrs = Math.max(1, Math.round((hrs / 2) * 10) / 10);
+        targetDay.tasks.push({
+          id: uid(),
+          chapId: tc.id,
+          title: tc.name,
+          hours: sliceHrs,
+          tag: `For ${t.name}`,
+          done: false
+        });
+        targetDay.usedHours += sliceHrs;
+      });
     });
 
+    // 2. Fill remaining daily hours with Weak & High-Yield chapters
     const pool = [];
     classes.forEach((cls) => {
       subjs.forEach((subj) => {
         (state.syllabus[cls]?.[subj] || []).forEach((c) => {
+          if (scheduledTestChapIds.has(c.id)) return;
           const lecDone = c.totalLectures > 0 && c.watchedLectures >= c.totalLectures;
           const allDone = c.notes && c.dpp && c.module && c.mock && lecDone;
-          const inTest = testChapIds.has(c.id) || testChapNames.has(c.name);
-          if (allDone && c.strength !== "weak" && !inTest) return;
+          if (allDone && c.strength !== "weak") return;
 
           let score = Number(c.weightage) || 3;
-          if (inTest) score += 18;
           if (c.strength === "weak") score += 12;
           else if (c.strength === "medium" || !c.strength) score += 4;
           if (c.priority === "high") score += 5;
           if (!c.nextReview || c.nextReview <= today) score += 3;
-          pool.push({ cls, subj, chap: c, score, inTest });
+          pool.push({ cls, subj, chap: c, score });
         });
       });
     });
 
     pool.sort((a, b) => b.score - a.score);
-    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    const tasksPerDay = hrs >= 7 ? 3 : hrs >= 4 ? 2 : 1;
-    const plan = [];
     let idx = 0;
+    const targetTasksPerDay = hrs >= 7 ? 3 : hrs >= 4 ? 2 : 1;
 
-    days.forEach((dayName) => {
-      const dayTasks = [];
-      for (let k = 0; k < tasksPerDay && pool.length > 0; k++) {
+    weekDates.forEach((wd) => {
+      while (wd.usedHours < hrs && wd.tasks.filter((x) => x.hours > 0).length < targetTasksPerDay && pool.length > 0) {
         const item = pool[idx % pool.length];
         idx++;
-        const hrsSlice = Math.max(1, Math.round((hrs / tasksPerDay) * 10) / 10);
-        const tag = item.inTest ? "Test Prep" : (item.chap.strength === "weak" ? "Weak" : (item.chap.priority === "high" ? "High-Yield" : "Core"));
-        dayTasks.push({
+        const rem = Math.max(1, Math.round((hrs - wd.usedHours) * 10) / 10);
+        const sliceHrs = Math.min(rem, Math.max(1, Math.round((hrs / targetTasksPerDay) * 10) / 10));
+        const tag = item.chap.strength === "weak" ? "Weak" : (item.chap.priority === "high" ? "High-Yield" : "Core");
+        wd.tasks.push({
           id: uid(),
           chapId: item.chap.id,
           title: `${item.chap.name} (${item.cls}th ${SUBJECT_META[item.subj].short})`,
-          hours: hrsSlice,
+          hours: sliceHrs,
           tag,
           done: false
         });
+        wd.usedHours += sliceHrs;
       }
-      plan.push({ day: dayName, tasks: dayTasks });
     });
 
     if (!state.planSettings) state.planSettings = {};
-    state.planSettings.examDate = examDate || "";
+    state.planSettings.examDate = examDate !== undefined ? examDate : (state.planSettings.examDate || "");
     state.planSettings.dailyHours = hrs;
-    state.planSettings.weeklyPlan = plan;
+    state.planSettings.weeklyPlan = weekDates.map((wd) => ({ day: wd.day, iso: wd.iso, tasks: wd.tasks }));
     saveState();
-    playSFX("complete");
-    render();
-    toast("🗓️ Personal weekly study plan generated!");
+    if (!silent) {
+      playSFX("complete");
+      render();
+      toast("🗓️ Weekly plan synced with your tests!");
+    }
+  }
+
+  function syncWeeklyPlanWithTests() {
+    const ps = state.planSettings || {};
+    generateWeeklyStudyPlan(ps.examDate || "", ps.dailyHours || 4, true);
   }
 
   // ---------- UI / ROUTER STATE ----------
@@ -1005,7 +1046,7 @@
                         ${d.tasks.map((t, tIdx) => `
                           <label class="plan-task-row ${t.done ? "done" : ""}">
                             <input type="checkbox" data-plan-day="${dIdx}" data-plan-task="${tIdx}" ${t.done ? "checked" : ""} style="margin-top:3px;accent-color:var(--accent);" />
-                            <span>${escapeHTML(t.title)} <strong>(${t.hours}h · ${t.tag})</strong></span>
+                            <span>${escapeHTML(t.title)} ${t.hours > 0 ? `<strong>(${t.hours}h · ${escapeHTML(t.tag)})</strong>` : `<strong>(${escapeHTML(t.tag)})</strong>`}</span>
                           </label>
                         `).join("")}
                       </div>
@@ -1578,6 +1619,7 @@
         const t = state.tests.find((x) => x.id === chk.dataset.toggleTest);
         if (t) {
           t.done = chk.checked;
+          syncWeeklyPlanWithTests();
           saveState();
           render();
         }
@@ -1587,6 +1629,7 @@
     document.querySelectorAll("[data-del-test]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.tests = state.tests.filter((x) => x.id !== btn.dataset.delTest);
+        syncWeeklyPlanWithTests();
         saveState();
         render();
         toast("Test deleted");
@@ -2544,11 +2587,12 @@
       if (!name || !date) return;
 
       state.tests.push({ id: uid(), name, date, type, notes, chapters: selected, done: false });
+      syncWeeklyPlanWithTests();
       saveState();
       document.getElementById("test-form").reset();
       document.getElementById("test-modal").classList.add("hidden");
       render();
-      toast("📅 Test scheduled!");
+      toast("📅 Test scheduled & synced to weekly plan!");
     });
 
     // Custom chapter form submit
