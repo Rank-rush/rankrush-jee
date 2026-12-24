@@ -1503,6 +1503,59 @@ button:active, .file-label:active {
   text-align: center;
 }
 
+/* ---------- TO-DO LIST ---------- */
+.todo-add-grid {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto auto;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (max-width: 780px) {
+  .todo-add-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .todo-add-grid .search-input,
+  .todo-add-grid button[type="submit"] {
+    grid-column: 1 / -1;
+  }
+}
+
+.todo-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  transition: border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.todo-item.is-done {
+  opacity: 0.58;
+}
+
+.todo-item.is-done .todo-title {
+  text-decoration: line-through;
+}
+
+.todo-title {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.prio-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.prio-badge.high { background: rgba(239, 68, 68, 0.18); color: #FCA5A5; }
+.prio-badge.medium { background: rgba(245, 184, 46, 0.16); color: #F5B82E; }
+.prio-badge.low { background: rgba(96, 165, 250, 0.14); color: var(--accent); }
+
 /* ---------- HAMBURGER, NOTIF & SIDEBAR ---------- */
 .hamburger-lines {
   display: flex;
@@ -2052,21 +2105,21 @@ button:active, .file-label:active {
     border-radius: 0;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(7, 1fr);
     gap: 2px;
   }
   .main-nav.no-12th {
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
   }
   .nav-tab {
     flex-direction: column;
     justify-content: center;
     gap: 2px;
-    padding: 6px 4px;
-    font-size: 0.68rem;
+    padding: 6px 2px;
+    font-size: 0.64rem;
   }
-  .nav-ico { font-size: 1rem; line-height: 1; }
-  .nav-lbl { font-size: 0.66rem; font-weight: 600; }
+  .nav-ico { font-size: 0.95rem; line-height: 1; }
+  .nav-lbl { font-size: 0.62rem; font-weight: 600; }
 
   .subject-pills { max-width: 100%; }
   .subject-pills.neet-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 100%; }
