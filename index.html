@@ -127,6 +127,13 @@
           </div>
         </div>
         <div class="topbar-btns">
+          <div class="mini-stat" title="Where your progress is currently saved">
+            <span class="mini-icon" id="hdr-sync-ico">💾</span>
+            <div>
+              <span class="mini-label">SAVED</span>
+              <strong id="hdr-sync-status">Local</strong>
+            </div>
+          </div>
           <button id="btn-notif" class="btn-icon notif-btn" title="Notifications" aria-label="Notifications">
             🔔<span id="notif-badge" class="notif-badge hidden">0</span>
           </button>
@@ -184,7 +191,7 @@
 
   <!-- RIGHT SLIDE-OVER SIDEBAR -->
   <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
-  <aside id="right-sidebar" class="right-sidebar hidden" aria-label="Account & Settings Menu">
+  <aside id="right-sidebar" class="right-sidebar" aria-label="Account & Settings Menu">
     <div class="sidebar-top">
       <div class="sidebar-user">
         <div id="sb-avatar" class="avatar-circle">⚡</div>
@@ -469,8 +476,9 @@
           </label>
         </div>
         <label>
-          <span>Syllabus / Notes (optional)</span>
-          <input type="text" id="test-notes-input" placeholder="e.g. Rotational Motion + GOC + Circles" />
+          <span>Chapters Coming in Test (select from list)</span>
+          <input type="search" id="test-chap-search" placeholder="🔍 Filter chapters..." style="margin-bottom:6px;" />
+          <div id="test-chapters-picker" class="test-chap-picker"></div>
         </label>
         <div class="form-actions">
           <button type="submit" class="btn-primary">✅ Save Test</button>
@@ -499,6 +507,21 @@
           <button type="submit" class="btn-primary">🚀 Add Chapter</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- WEEKLY PROGRESS SUMMARY MODAL -->
+  <div id="weekly-report-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="weekly-report-title">
+    <div class="modal-card" style="max-width:460px;">
+      <div class="modal-header">
+        <h2 id="weekly-report-title">📊 Weekly Progress Summary</h2>
+        <button class="btn-icon modal-close" data-close="weekly-report-modal">✕</button>
+      </div>
+      <pre id="weekly-report-preview" class="report-preview"></pre>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+        <button id="btn-copy-weekly-report" class="btn-primary" style="flex:1;">📋 Copy to Share</button>
+        <button id="btn-download-weekly-report" class="btn-secondary" style="flex:1;">⬇️ Download .txt</button>
+      </div>
     </div>
   </div>
 
