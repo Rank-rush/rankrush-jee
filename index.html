@@ -3,20 +3,44 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>RankRush ⚡ — JEE & NEET 11th & 12th Prep Tracker</title>
-  <meta name="description" content="Stop procrastinating. Start climbing. Track your JEE & NEET Class 11th and 12th syllabus, real chapter weightages, lecture progress, 40-min daily streaks, mock test calendar, and Top 50 leaderboards." />
+  <title>RankRush — Free JEE &amp; NEET Syllabus, Study Planner &amp; Focus Tracker</title>
+  <meta name="description" content="Stop procrastinating. Start climbing. Free JEE & NEET Class 11th and 12th syllabus tracker with real chapter weightages, lecture progress meters, 40-min daily streaks, mock test calendar, and weekly study planner." />
   <meta name="keywords" content="RankRush, JEE prep tracker, NEET prep tracker, JEE syllabus tracker, NEET syllabus tracker, study timer, 40 min streak, IIT JEE, NEET UG" />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://rankrush-xi.vercel.app/" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="RankRush ⚡ — Stop procrastinating. Start climbing." />
+  <meta property="og:title" content="RankRush — Stop procrastinating. Start climbing." />
   <meta property="og:description" content="Free JEE & NEET 11th + 12th syllabus tracker with real weightages, focus timer, 40-min daily streaks, weekly study plan, and Top 50 leaderboards." />
   <meta property="og:url" content="https://rankrush-xi.vercel.app/" />
   <meta property="og:image" content="https://rankrush-xi.vercel.app/icon-512.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="RankRush ⚡ — JEE & NEET Prep Tracker" />
+  <meta name="twitter:title" content="RankRush — JEE &amp; NEET Prep Tracker" />
   <meta name="twitter:description" content="Stop procrastinating. Start climbing. Track syllabus, lectures, tests, and daily streaks." />
   <meta name="twitter:image" content="https://rankrush-xi.vercel.app/icon-512.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "RankRush",
+    "applicationCategory": "EducationalApplication",
+    "operatingSystem": "Web",
+    "url": "https://rankrush-xi.vercel.app/",
+    "description": "Free JEE and NEET Class 11th, 12th, and Dropper preparation workspace with syllabus tracking, lecture progress meters, 40-minute daily streaks, mock test calendar, weekly study planner, and friend leaderboards.",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "INR"
+    },
+    "author": {
+      "@type": "Person",
+      "name": "Prem"
+    },
+    "sameAs": [
+      "https://www.instagram.com/rankrush.app/",
+      "https://www.youtube.com/@RankRush_app"
+    ]
+  }
+  </script>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-512.png" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -76,31 +100,107 @@
     </div>
 
     <div class="landing-features">
-      <div class="card">
+      <a href="/syllabus-tracker.html" class="card" style="text-decoration:none;color:inherit;">
         <div class="lf-ico">📘</div>
-        <h3>Complete JEE Syllabus + Weightage</h3>
-        <p>Track Notes, DPP, Module, Mock & Lectures for every chapter, with 2024–2025 High-Yield priority filters.</p>
-      </div>
-      <div class="card">
+        <h3>Complete JEE &amp; NEET Syllabus</h3>
+        <p>Track Notes, DPP, Module, Mock &amp; Lectures for every chapter, with High-Yield weightage filters.</p>
+      </a>
+      <a href="/focus-timer.html" class="card" style="text-decoration:none;color:inherit;">
         <div class="lf-ico">🔥</div>
-        <h3>40-Min Daily Streak & Stats</h3>
-        <p>Stay consistent with Stopwatch & Pomodoro timers and Day, Week, Month, and Year analytics.</p>
-      </div>
-      <div class="card">
-        <div class="lf-ico">🏆</div>
-        <h3>Friends & Global Leaderboard</h3>
-        <p>Add friends by @username, compare daily streaks, and climb the global RankRush leaderboard.</p>
-      </div>
-      <div class="card">
+        <h3>40-Min Daily Streak &amp; Timer</h3>
+        <p>Stay consistent with Stopwatch &amp; Pomodoro timers, Day/Week/Month/Year charts, and streak restore.</p>
+      </a>
+      <a href="/study-planner.html" class="card" style="text-decoration:none;color:inherit;">
+        <div class="lf-ico">🗓️</div>
+        <h3>Weekly Study Planner &amp; Revision</h3>
+        <p>Build a 7-day plan from scheduled tests or custom chapters with spaced-repetition revision reminders.</p>
+      </a>
+      <a href="/mock-test-tracker.html" class="card" style="text-decoration:none;color:inherit;">
         <div class="lf-ico">📅</div>
-        <h3>Test Calendar & Reminders</h3>
-        <p>Schedule coaching tests & full mocks with automatic daily reminders and countdowns.</p>
-      </div>
+        <h3>Mock Test Calendar &amp; Ranks</h3>
+        <p>Schedule coaching tests with chapter checklists and climb Friends &amp; Global Top 50 leaderboards.</p>
+      </a>
     </div>
+
+    <!-- HONEST COMPARISON WITH SPREADSHEETS -->
+    <section class="landing-section" aria-label="Comparison with Spreadsheets">
+      <div class="landing-section-head">
+        <h2>RankRush vs. Spreadsheets</h2>
+        <p>Spreadsheets are flexible if you love building formulas from scratch. RankRush is built specifically so JEE &amp; NEET students can start tracking in 10 seconds.</p>
+      </div>
+      <div class="card compare-table-wrap">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th>Feature</th>
+              <th>RankRush</th>
+              <th>Spreadsheets (Excel / Sheets)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Preloaded 11th &amp; 12th JEE / NEET Syllabus</td>
+              <td>Included out of the box</td>
+              <td>Manual copy-paste required</td>
+            </tr>
+            <tr>
+              <td>Built-in Focus Timer &amp; 40-Min Streak</td>
+              <td>Automatic logging &amp; 90m restore</td>
+              <td>Requires separate timer app</td>
+            </tr>
+            <tr>
+              <td>Spaced-Repetition Revision Queue</td>
+              <td>Auto-resurfaces at 1d, 3d, 7d, 14d</td>
+              <td>Manual date formulas needed</td>
+            </tr>
+            <tr>
+              <td>Test Calendar → Weekly Plan Sync</td>
+              <td>Builds plan from test chapters</td>
+              <td>Manual weekly editing</td>
+            </tr>
+            <tr>
+              <td>Custom Pivot Tables &amp; Raw Formulas</td>
+              <td>Focused preset views + JSON export</td>
+              <td>Unlimited custom formulas</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- FREE PRICING SECTION -->
+    <section class="landing-section" aria-label="Pricing">
+      <div class="landing-section-head">
+        <h2>Simple, Free Pricing</h2>
+        <p>Every core tracking, planning, and sync feature in RankRush is free to use.</p>
+      </div>
+      <div class="card pricing-card">
+        <div class="landing-pill" style="display:inline-block;">Free Forever</div>
+        <div class="pricing-price">₹0 <span style="font-size:0.9rem;color:var(--ink-muted);font-weight:500;">/ no credit card required</span></div>
+        <ul class="pricing-list">
+          <li>✓ Full Class 11th &amp; 12th JEE (PCM) &amp; NEET (PCBZ) syllabus</li>
+          <li>✓ Lecture progress meters, Notes/DPP/Module/Mock tracking</li>
+          <li>✓ 40-minute daily streak, 90-minute restore &amp; study statistics</li>
+          <li>✓ Personal weekly study planner &amp; spaced-repetition queue</li>
+          <li>✓ Mock test calendar, To-Do list &amp; Top 50 leaderboards</li>
+          <li>✓ Optional Supabase Cloud Sync or offline Guest mode</li>
+        </ul>
+        <button type="button" class="btn-primary" style="width:100%;" onclick="document.getElementById('btn-hero-signup').click()">✨ Create Free Account</button>
+      </div>
+    </section>
 
     <footer class="app-footer">
       <div class="footer-badge">Made by <strong>Prem</strong> with love ❤️</div>
-      <div class="footer-note">Stop procrastinating. Start climbing. 🎯</div>
+      <nav class="footer-links-row" aria-label="Footer Navigation">
+        <a href="/about.html">About</a>
+        <a href="/contact.html">Contact</a>
+        <a href="/syllabus-tracker.html">Syllabus</a>
+        <a href="/study-planner.html">Planner</a>
+        <a href="/focus-timer.html">Timer</a>
+        <a href="/mock-test-tracker.html">Tests</a>
+        <a href="https://www.instagram.com/rankrush.app/" target="_blank" rel="noopener noreferrer">Instagram</a>
+        <a href="https://www.youtube.com/@RankRush_app" target="_blank" rel="noopener noreferrer">YouTube</a>
+      </nav>
     </footer>
   </section>
 
@@ -188,9 +288,12 @@
       <div class="footer-badge">
         Made by <strong>Prem</strong> with love ❤️
       </div>
-      <div class="footer-note">
-        All data saved locally in your browser • Keep grinding, future IITian! 🎯
-      </div>
+      <nav class="footer-links-row" aria-label="App Footer Navigation">
+        <a href="/about.html">About</a>
+        <a href="/contact.html">Contact</a>
+        <a href="https://www.instagram.com/rankrush.app/" target="_blank" rel="noopener noreferrer">Instagram</a>
+        <a href="https://www.youtube.com/@RankRush_app" target="_blank" rel="noopener noreferrer">YouTube</a>
+      </nav>
     </footer>
   </div>
 
