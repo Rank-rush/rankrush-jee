@@ -526,118 +526,128 @@
     });
   }
 
-  function generateWeeklyStudyPlan(examDate, dailyHours, silent = false) {
-    const hrs = Math.max(1, Math.min(16, Number(dailyHours) || 4));
-    const classes = isClass11Only() ? ["11"] : ["11", "12"];
-    const subjs = getActiveSubjects();
-    const today = todayISO();
+  let planBuildMode = "test"; // test | custom
 
-    // Build next 7 real calendar dates starting today
+  function buildNext7Days() {
+    const today = todayISO();
     const weekDates = [];
     for (let i = 0; i < 7; i++) {
       const iso = addDaysISO(today, i);
       const dObj = new Date(iso + "T00:00:00");
       const dayLbl = `${dObj.toLocaleDateString("default", { weekday: "short" })} (${dObj.toLocaleDateString("default", { month: "short", day: "numeric" })})`;
-      weekDates.push({ iso, day: dayLbl, tasks: [], usedHours: 0 });
+      weekDates.push({ iso, day: dayLbl, tasks: [] });
     }
-
-    // 1. Place upcoming tests & schedule their exact chapters on days BEFORE each test
-    const upcomingTests = (state.tests || [])
-      .filter((t) => !t.done && t.date >= today)
-      .sort((a, b) => a.date.localeCompare(b.date));
-
-    const scheduledTestChapIds = new Set();
-
-    upcomingTests.forEach((t) => {
-      const testDayIdx = weekDates.findIndex((wd) => wd.iso === t.date);
-      if (testDayIdx !== -1) {
-        weekDates[testDayIdx].tasks.push({
-          id: uid(),
-          chapId: null,
-          title: `📝 TEST DAY: ${t.name}`,
-          hours: 0,
-          tag: t.type || "Test",
-          done: false
-        });
-      }
-
-      const prepEndIdx = testDayIdx === -1 ? 6 : Math.max(0, testDayIdx - 1);
-      const chaps = Array.isArray(t.chapters) ? t.chapters : [];
-      chaps.forEach((tc, cIdx) => {
-        scheduledTestChapIds.add(tc.id);
-        // Spread test chapters across days 0..prepEndIdx
-        const targetDay = weekDates[cIdx % (prepEndIdx + 1)];
-        const sliceHrs = Math.max(1, Math.round((hrs / 2) * 10) / 10);
-        targetDay.tasks.push({
-          id: uid(),
-          chapId: tc.id,
-          title: tc.name,
-          hours: sliceHrs,
-          tag: `For ${t.name}`,
-          done: false
-        });
-        targetDay.usedHours += sliceHrs;
-      });
-    });
-
-    // 2. Fill remaining daily hours with Weak & High-Yield chapters
-    const pool = [];
-    classes.forEach((cls) => {
-      subjs.forEach((subj) => {
-        (state.syllabus[cls]?.[subj] || []).forEach((c) => {
-          if (scheduledTestChapIds.has(c.id)) return;
-          const lecDone = c.totalLectures > 0 && c.watchedLectures >= c.totalLectures;
-          const allDone = c.notes && c.dpp && c.module && c.mock && lecDone;
-          if (allDone && c.strength !== "weak") return;
-
-          let score = Number(c.weightage) || 3;
-          if (c.strength === "weak") score += 12;
-          else if (c.strength === "medium" || !c.strength) score += 4;
-          if (c.priority === "high") score += 5;
-          if (!c.nextReview || c.nextReview <= today) score += 3;
-          pool.push({ cls, subj, chap: c, score });
-        });
-      });
-    });
-
-    pool.sort((a, b) => b.score - a.score);
-    let idx = 0;
-    const targetTasksPerDay = hrs >= 7 ? 3 : hrs >= 4 ? 2 : 1;
-
-    weekDates.forEach((wd) => {
-      while (wd.usedHours < hrs && wd.tasks.filter((x) => x.hours > 0).length < targetTasksPerDay && pool.length > 0) {
-        const item = pool[idx % pool.length];
-        idx++;
-        const rem = Math.max(1, Math.round((hrs - wd.usedHours) * 10) / 10);
-        const sliceHrs = Math.min(rem, Math.max(1, Math.round((hrs / targetTasksPerDay) * 10) / 10));
-        const tag = item.chap.strength === "weak" ? "Weak" : (item.chap.priority === "high" ? "High-Yield" : "Core");
-        wd.tasks.push({
-          id: uid(),
-          chapId: item.chap.id,
-          title: `${item.chap.name} (${item.cls}th ${SUBJECT_META[item.subj].short})`,
-          hours: sliceHrs,
-          tag,
-          done: false
-        });
-        wd.usedHours += sliceHrs;
-      }
-    });
-
-    if (!state.planSettings) state.planSettings = {};
-    state.planSettings.examDate = examDate !== undefined ? examDate : (state.planSettings.examDate || "");
-    state.planSettings.dailyHours = hrs;
-    state.planSettings.weeklyPlan = weekDates.map((wd) => ({ day: wd.day, iso: wd.iso, tasks: wd.tasks }));
-    saveState();
-    if (!silent) {
-      playSFX("complete");
-      render();
-      toast("🗓️ Weekly plan synced with your tests!");
-    }
+    return weekDates;
   }
 
-  function syncWeeklyPlanWithTests() {
-    const ps = state.planSettings || {};
-    generateWeeklyStudyPlan(ps.examDate || "", ps.dailyHours || 4, true);
+  function createPlanFromTest(testId, dailyHours) {
+    const hrs = Math.max(1, Math.min(16, Number(dailyHours) || 4));
+    const today = todayISO();
+    const test = (state.tests || []).find((t) => t.id === testId);
+    if (!test) {
+      toast("Please select a scheduled test first");
+      return;
+    }
+
+    const weekDates = buildNext7Days();
+    const daysUntil = Math.max(0, Math.round((new Date(test.date + "T00:00:00") - new Date(today + "T00:00:00")) / 86400000));
+    const testDayIdx = weekDates.findIndex((wd) => wd.iso === test.date);
+
+    if (testDayIdx !== -1) {
+      weekDates[testDayIdx].tasks.push({
+        id: uid(),
+        chapId: null,
+        title: `📝 TEST DAY: ${test.name}`,
+        tag: test.type || "Test",
+        done: false
+      });
+    }
+
+    const chaps = Array.isArray(test.chapters) ? test.chapters : [];
+    // If more than 3 days remain, reserve final day(s) before test for revision
+    const hasRevisionWindow = daysUntil > 3;
+    const prepSpan = testDayIdx !== -1
+      ? Math.max(1, hasRevisionWindow ? testDayIdx - 1 : testDayIdx)
+      : (hasRevisionWindow ? 5 : 7);
+
+    chaps.forEach((tc, idx) => {
+      const dayIdx = idx % prepSpan;
+      weekDates[dayIdx].tasks.push({
+        id: uid(),
+        chapId: tc.id,
+        title: tc.name,
+        tag: `For ${test.name}`,
+        done: false
+      });
+    });
+
+    if (hasRevisionWindow) {
+      const revIdx = testDayIdx !== -1 ? Math.max(0, testDayIdx - 1) : 5;
+      weekDates[revIdx].tasks.push({
+        id: uid(),
+        chapId: null,
+        title: `🔄 Revision: ${test.name} (${chaps.length ? chaps.length + " chapters" : "Full Syllabus"})`,
+        tag: "Revision",
+        done: false
+      });
+      if (testDayIdx === -1) {
+        weekDates[6].tasks.push({
+          id: uid(),
+          chapId: null,
+          title: `🔄 Final Revision & Formula Recall (${test.name})`,
+          tag: "Revision",
+          done: false
+        });
+      }
+    }
+
+    if (!state.planSettings) state.planSettings = {};
+    state.planSettings.mode = "test";
+    state.planSettings.selectedTestId = testId;
+    state.planSettings.dailyHours = hrs;
+    state.planSettings.weeklyPlan = weekDates;
+    saveState();
+    playSFX("complete");
+    render();
+    toast(`🗓️ Study plan created for ${test.name}!`);
+  }
+
+  function initCustomWeeklyPlan(dailyHours) {
+    const hrs = Math.max(1, Math.min(16, Number(dailyHours) || 4));
+    if (!state.planSettings) state.planSettings = {};
+    state.planSettings.mode = "custom";
+    state.planSettings.dailyHours = hrs;
+    state.planSettings.weeklyPlan = buildNext7Days();
+    saveState();
+    playSFX("check");
+    render();
+    toast("✏️ Custom 7-day plan created! Add chapters to any day below.");
+  }
+
+  function addCustomTaskToPlanDay(dayIdx, chapId) {
+    const plan = state.planSettings?.weeklyPlan;
+    if (!plan || !plan[dayIdx]) return;
+    const found = findChapter(chapId);
+    if (!found) return;
+    plan[dayIdx].tasks.push({
+      id: uid(),
+      chapId: found.chap.id,
+      title: `${found.chap.name} (${found.cls}th ${SUBJECT_META[found.subj].short})`,
+      tag: "Custom",
+      done: false
+    });
+    saveState();
+    playSFX("check");
+    render();
+  }
+
+  function deleteWeeklyPlan() {
+    if (!state.planSettings) state.planSettings = {};
+    state.planSettings.weeklyPlan = [];
+    saveState();
+    playSFX("uncheck");
+    render();
+    toast("🗑️ Weekly study plan deleted");
   }
 
   // ---------- UI / ROUTER STATE ----------
@@ -993,10 +1003,20 @@
 
       ${(() => {
         const dueRevs = getDueRevisions();
-        const ps = state.planSettings || { examDate: "", dailyHours: 4, weeklyPlan: [] };
-        const daysToExam = ps.examDate
-          ? Math.max(0, Math.round((new Date(ps.examDate + "T00:00:00") - new Date(today + "T00:00:00")) / 86400000))
-          : null;
+        const ps = state.planSettings || { dailyHours: 4, weeklyPlan: [] };
+        const minHours = Number(ps.dailyHours) || 4;
+        const upcomingTests = (state.tests || [])
+          .filter((t) => !t.done && t.date >= today)
+          .sort((a, b) => a.date.localeCompare(b.date));
+
+        const allChapOpts = [];
+        (isClass11Only() ? ["11"] : ["11", "12"]).forEach((cls) => {
+          getActiveSubjects().forEach((subj) => {
+            (state.syllabus[cls]?.[subj] || []).forEach((c) => {
+              allChapOpts.push(`<option value="${escapeHTML(c.id)}">${escapeHTML(c.name)} (${cls}th ${SUBJECT_META[subj].short})</option>`);
+            });
+          });
+        });
 
         return `
           <div class="grid-2" style="margin-top:16px;">
@@ -1024,33 +1044,88 @@
             <div class="card">
               <div class="card-title">
                 <span>🗓️ Personal Weekly Study Plan</span>
-                ${daysToExam !== null ? `<span class="pill-tag">${daysToExam}d to exam</span>` : ""}
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <div class="stats-tabs">
+                    <button type="button" class="btn-sm ${planBuildMode === "test" ? "btn-yellow" : ""}" data-plan-mode="test">From Test</button>
+                    <button type="button" class="btn-sm ${planBuildMode === "custom" ? "btn-yellow" : ""}" data-plan-mode="custom">Custom</button>
+                  </div>
+                  ${(ps.weeklyPlan && ps.weeklyPlan.length > 0)
+                    ? `<button type="button" class="btn-sm" id="btn-delete-plan" title="Delete current study plan" style="color:var(--danger);">🗑️</button>`
+                    : ""
+                  }
+                </div>
               </div>
-              <form id="weekly-plan-form" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;">
-                <label style="flex:1;min-width:130px;font-size:0.74rem;color:var(--ink-muted);font-weight:600;">
-                  Exam Date
-                  <input type="date" id="plan-exam-date" value="${escapeHTML(ps.examDate || "")}" style="width:100%;margin-top:3px;padding:7px 9px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface-alt);color:var(--ink);" />
-                </label>
-                <label style="width:100px;font-size:0.74rem;color:var(--ink-muted);font-weight:600;">
-                  Hours / Day
-                  <input type="number" id="plan-daily-hours" min="1" max="16" value="${ps.dailyHours || 4}" style="width:100%;margin-top:3px;padding:7px 9px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface-alt);color:var(--ink);" />
-                </label>
-                <button type="submit" class="btn-primary" style="padding:8px 14px;">✨ Generate</button>
-              </form>
+
+              ${planBuildMode === "test"
+                ? `<form id="weekly-plan-test-form" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;">
+                    <label style="flex:1;min-width:160px;font-size:0.74rem;color:var(--ink-muted);font-weight:600;">
+                      Select Scheduled Test
+                      <select id="plan-test-select" class="filter-select" style="width:100%;margin-top:3px;">
+                        ${upcomingTests.length === 0
+                          ? `<option value="">No upcoming tests — add one in 📅 Tests</option>`
+                          : upcomingTests.map((t) => `<option value="${escapeHTML(t.id)}" ${ps.selectedTestId === t.id ? "selected" : ""}>${escapeHTML(t.name)} (${t.date})</option>`).join("")
+                        }
+                      </select>
+                    </label>
+                    <label style="width:110px;font-size:0.74rem;color:var(--ink-muted);font-weight:600;">
+                      Min Hours/Day
+                      <input type="number" id="plan-daily-hours" min="1" max="16" value="${minHours}" style="width:100%;margin-top:3px;padding:7px 9px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface-alt);color:var(--ink);" />
+                    </label>
+                    <button type="submit" class="btn-primary" style="padding:8px 14px;" ${upcomingTests.length === 0 ? "disabled" : ""}>✨ Build Plan</button>
+                  </form>`
+                : `<form id="weekly-plan-custom-form" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;">
+                    <label style="width:130px;font-size:0.74rem;color:var(--ink-muted);font-weight:600;">
+                      Min Hours / Day
+                      <input type="number" id="plan-custom-hours" min="1" max="16" value="${minHours}" style="width:100%;margin-top:3px;padding:7px 9px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface-alt);color:var(--ink);" />
+                    </label>
+                    <button type="submit" class="btn-primary" style="padding:8px 14px;">✏️ Start / Reset Custom Plan</button>
+                  </form>`
+              }
+
+              ${(planBuildMode === "custom" && ps.weeklyPlan && ps.weeklyPlan.length > 0)
+                ? `<form id="plan-add-chap-form" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+                    <select id="plan-add-day" class="filter-select" style="min-width:130px;">
+                      ${ps.weeklyPlan.map((d, i) => `<option value="${i}">${d.day}</option>`).join("")}
+                    </select>
+                    <select id="plan-add-chap" class="filter-select" style="flex:1;min-width:160px;">
+                      ${allChapOpts.join("")}
+                    </select>
+                    <button type="submit" class="btn-secondary" style="padding:7px 12px;">+ Add Chapter</button>
+                  </form>`
+                : ""
+              }
+
               ${(!ps.weeklyPlan || ps.weeklyPlan.length === 0)
-                ? `<p style="color:var(--ink-muted);font-size:0.84rem;margin-top:12px;">Enter your exam date & daily hours to build a personalized 7-day plan prioritizing your weak & high-yield chapters.</p>`
+                ? `<p style="color:var(--ink-muted);font-size:0.84rem;margin-top:12px;">Choose a scheduled test (auto-adds revision if &gt;3 days away) or switch to <strong>Custom</strong> to assign your own chapters per day.</p>`
                 : `<div class="plan-grid">
-                    ${ps.weeklyPlan.map((d, dIdx) => `
-                      <div class="plan-day-card">
-                        <div class="plan-day-head"><span>${d.day}</span><span>${d.tasks.reduce((a, t) => a + (Number(t.hours) || 0), 0)}h</span></div>
-                        ${d.tasks.map((t, tIdx) => `
-                          <label class="plan-task-row ${t.done ? "done" : ""}">
-                            <input type="checkbox" data-plan-day="${dIdx}" data-plan-task="${tIdx}" ${t.done ? "checked" : ""} style="margin-top:3px;accent-color:var(--accent);" />
-                            <span>${escapeHTML(t.title)} ${t.hours > 0 ? `<strong>(${t.hours}h · ${escapeHTML(t.tag)})</strong>` : `<strong>(${escapeHTML(t.tag)})</strong>`}</span>
-                          </label>
-                        `).join("")}
-                      </div>
-                    `).join("")}
+                    ${ps.weeklyPlan.map((d, dIdx) => {
+                      const loggedSec = d.iso ? getDayStudySec(d.iso) : 0;
+                      const loggedHrs = Math.round((loggedSec / 3600) * 10) / 10;
+                      const isFuture = d.iso && d.iso > today;
+                      const met = !isFuture && loggedSec >= minHours * 3600;
+                      const missed = !isFuture && !met;
+                      const cardCls = met ? "goal-met" : missed ? "goal-missed" : "";
+                      const pill = met
+                        ? `<span class="plan-status-pill met">✅ ${loggedHrs}/${minHours}h</span>`
+                        : missed
+                          ? `<span class="plan-status-pill missed">🔴 ${loggedHrs}/${minHours}h</span>`
+                          : `<span class="test-meta">Goal ${minHours}h</span>`;
+
+                      return `
+                        <div class="plan-day-card ${cardCls}">
+                          <div class="plan-day-head"><span>${d.day}</span>${pill}</div>
+                          ${d.tasks.length === 0
+                            ? `<span style="font-size:0.74rem;color:var(--ink-muted);">No chapters added yet.</span>`
+                            : d.tasks.map((t, tIdx) => `
+                                <label class="plan-task-row ${t.done ? "done" : ""}">
+                                  <input type="checkbox" data-plan-day="${dIdx}" data-plan-task="${tIdx}" ${t.done ? "checked" : ""} style="margin-top:3px;accent-color:var(--accent);" />
+                                  <span>${escapeHTML(t.title)} <strong>(${escapeHTML(t.tag)})</strong></span>
+                                </label>
+                              `).join("")
+                          }
+                        </div>
+                      `;
+                    }).join("")}
                   </div>`
               }
             </div>
@@ -1619,7 +1694,6 @@
         const t = state.tests.find((x) => x.id === chk.dataset.toggleTest);
         if (t) {
           t.done = chk.checked;
-          syncWeeklyPlanWithTests();
           saveState();
           render();
         }
@@ -1629,7 +1703,6 @@
     document.querySelectorAll("[data-del-test]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.tests = state.tests.filter((x) => x.id !== btn.dataset.delTest);
-        syncWeeklyPlanWithTests();
         saveState();
         render();
         toast("Test deleted");
@@ -1711,14 +1784,45 @@
       });
     });
 
-    // Weekly Plan events
-    const planForm = document.getElementById("weekly-plan-form");
-    if (planForm) {
-      planForm.addEventListener("submit", (e) => {
+    // Weekly Plan events (From Test, Custom, Delete Warning)
+    document.querySelectorAll("[data-plan-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        planBuildMode = btn.dataset.planMode;
+        playSFX("tap");
+        render();
+      });
+    });
+    const planTestForm = document.getElementById("weekly-plan-test-form");
+    if (planTestForm) {
+      planTestForm.addEventListener("submit", (e) => {
         e.preventDefault();
-        const examDate = document.getElementById("plan-exam-date").value;
-        const dailyHrs = document.getElementById("plan-daily-hours").value;
-        generateWeeklyStudyPlan(examDate, dailyHrs);
+        const testId = document.getElementById("plan-test-select").value;
+        const hrs = document.getElementById("plan-daily-hours").value;
+        createPlanFromTest(testId, hrs);
+      });
+    }
+    const planCustomForm = document.getElementById("weekly-plan-custom-form");
+    if (planCustomForm) {
+      planCustomForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const hrs = document.getElementById("plan-custom-hours").value;
+        initCustomWeeklyPlan(hrs);
+      });
+    }
+    const planAddChapForm = document.getElementById("plan-add-chap-form");
+    if (planAddChapForm) {
+      planAddChapForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const dayIdx = Number(document.getElementById("plan-add-day").value);
+        const chapId = document.getElementById("plan-add-chap").value;
+        addCustomTaskToPlanDay(dayIdx, chapId);
+      });
+    }
+    const delPlanBtn = document.getElementById("btn-delete-plan");
+    if (delPlanBtn) {
+      delPlanBtn.addEventListener("click", () => {
+        playSFX("tap");
+        document.getElementById("delete-plan-modal").classList.remove("hidden");
       });
     }
     document.querySelectorAll("[data-plan-day]").forEach((chk) => {
@@ -2587,12 +2691,16 @@
       if (!name || !date) return;
 
       state.tests.push({ id: uid(), name, date, type, notes, chapters: selected, done: false });
-      syncWeeklyPlanWithTests();
       saveState();
       document.getElementById("test-form").reset();
       document.getElementById("test-modal").classList.add("hidden");
       render();
-      toast("📅 Test scheduled & synced to weekly plan!");
+      toast("📅 Test scheduled!");
+    });
+
+    document.getElementById("btn-confirm-delete-plan").addEventListener("click", () => {
+      document.getElementById("delete-plan-modal").classList.add("hidden");
+      deleteWeeklyPlan();
     });
 
     // Custom chapter form submit
