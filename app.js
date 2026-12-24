@@ -251,6 +251,7 @@
           syllabus: buildDefaultSyllabus(),
           tests: [],
           studyLogs: {},
+          todos: [],
           planSettings: { examDate: "", dailyHours: 4, weeklyPlan: [] }
         };
       }
@@ -259,6 +260,7 @@
       else backfillWeightages(parsed.syllabus);
       if (!parsed.tests) parsed.tests = [];
       if (!parsed.studyLogs) parsed.studyLogs = {};
+      if (!parsed.todos) parsed.todos = [];
       if (!parsed.planSettings) parsed.planSettings = { examDate: "", dailyHours: 4, weeklyPlan: [] };
       if (parsed.sfxEnabled === undefined) parsed.sfxEnabled = true;
       if (!parsed.theme) parsed.theme = "midnight";
@@ -651,8 +653,9 @@
   }
 
   // ---------- UI / ROUTER STATE ----------
-  let currentView = "dashboard"; // dashboard | class11 | class12 | calendar | timer | leaderboard
+  let currentView = "dashboard"; // dashboard | class11 | class12 | calendar | timer | leaderboard | todos
   let currentSubject = { "11": "physics", "12": "physics" };
+  let todoFilter = "all"; // all | pending | done | high
   let leaderboardTab = "friends"; // friends | global
   let lbRows = [];
   let lbLoading = false;
@@ -904,6 +907,8 @@
       main.innerHTML = renderTimerAndStats();
     } else if (currentView === "leaderboard") {
       main.innerHTML = renderLeaderboard();
+    } else if (currentView === "todos") {
+      main.innerHTML = renderTodos();
     }
     bindDynamicEvents();
     updateTopbarStats();
@@ -1764,6 +1769,89 @@
       });
     });
 
+    // To-Do List events
+    const todoForm = document.getElementById("todo-add-form");
+    if (todoForm) {
+      todoForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const title = document.getElementById("todo-title-input").value.trim();
+        if (!title) return;
+        if (!state.todos) state.todos = [];
+        state.todos.push({
+          id: uid(),
+          title,
+          subj: document.getElementById("todo-subj-input").value,
+          priority: document.getElementById("todo-prio-input").value,
+          due: document.getElementById("todo-due-input").value,
+          done: false
+        });
+        playSFX("check");
+        saveState();
+        render();
+      });
+    }
+    const todoPresets = [
+      { title: "Solve 30 PYQs", subj: "physics", prio: "high" },
+      { title: "Revise Formula Sheet", subj: "chemistry", prio: "medium" },
+      { title: "Analyze Last Mock Test", subj: "general", prio: "high" },
+      { title: "NCERT Line-by-Line Reading", subj: "chemistry", prio: "medium" }
+    ];
+    document.querySelectorAll("[data-todo-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = todoPresets[Number(btn.dataset.todoPreset)];
+        if (!p) return;
+        if (!state.todos) state.todos = [];
+        state.todos.push({
+          id: uid(),
+          title: p.title,
+          subj: p.subj,
+          priority: p.prio,
+          due: todayISO(),
+          done: false
+        });
+        playSFX("check");
+        saveState();
+        render();
+      });
+    });
+    document.querySelectorAll("[data-todo-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        todoFilter = btn.dataset.todoFilter;
+        playSFX("tap");
+        render();
+      });
+    });
+    document.querySelectorAll("[data-toggle-todo]").forEach((chk) => {
+      chk.addEventListener("change", () => {
+        const item = (state.todos || []).find((x) => x.id === chk.dataset.toggleTodo);
+        if (item) {
+          item.done = chk.checked;
+          const allDone = state.todos.length > 0 && state.todos.every((x) => x.done);
+          playSFX(allDone ? "complete" : (chk.checked ? "check" : "uncheck"));
+          saveState();
+          render();
+        }
+      });
+    });
+    document.querySelectorAll("[data-del-todo]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.todos = (state.todos || []).filter((x) => x.id !== btn.dataset.delTodo);
+        playSFX("uncheck");
+        saveState();
+        render();
+      });
+    });
+    const clearTodosBtn = document.getElementById("btn-clear-done-todos");
+    if (clearTodosBtn) {
+      clearTodosBtn.addEventListener("click", () => {
+        state.todos = (state.todos || []).filter((x) => !x.done);
+        playSFX("uncheck");
+        saveState();
+        render();
+        toast("🧹 Cleared completed tasks");
+      });
+    }
+
     const weeklyBtn = document.getElementById("btn-weekly-summary");
     if (weeklyBtn) weeklyBtn.addEventListener("click", openWeeklyReportModal);
 
@@ -1906,6 +1994,112 @@
 
     lbLoading = false;
     render();
+  }
+
+  function renderTodos() {
+    const todos = state.todos || [];
+    const doneCount = todos.filter((t) => t.done).length;
+    const pct = todos.length ? Math.round((doneCount / todos.length) * 100) : 0;
+    const today = todayISO();
+
+    const filtered = todos
+      .filter((t) => {
+        if (todoFilter === "pending") return !t.done;
+        if (todoFilter === "done") return t.done;
+        if (todoFilter === "high") return t.priority === "high" && !t.done;
+        return true;
+      })
+      .sort((a, b) => {
+        if (a.done !== b.done) return a.done ? 1 : -1;
+        const pOrder = { high: 0, medium: 1, low: 2 };
+        return (pOrder[a.priority] ?? 1) - (pOrder[b.priority] ?? 1);
+      });
+
+    const presets = [
+      { title: "Solve 30 PYQs", subj: "physics", prio: "high" },
+      { title: "Revise Formula Sheet", subj: "chemistry", prio: "medium" },
+      { title: "Analyze Last Mock Test", subj: "general", prio: "high" },
+      { title: "NCERT Line-by-Line Reading", subj: "chemistry", prio: "medium" }
+    ];
+
+    return `
+      <div class="card" style="margin-bottom:14px;">
+        <div class="card-title">
+          <span>✅ Daily To-Do & Targets</span>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <span class="test-meta">${doneCount} / ${todos.length} done (${pct}%)</span>
+            ${doneCount > 0 ? `<button type="button" class="btn-sm" id="btn-clear-done-todos">🧹 Clear Done</button>` : ""}
+          </div>
+        </div>
+        <div class="progress-track" style="margin-bottom:14px;">
+          <div class="progress-fill ${pct === 100 ? "high" : ""}" style="width:${pct}%;"></div>
+        </div>
+
+        <form id="todo-add-form" class="todo-add-grid">
+          <input type="text" id="todo-title-input" class="search-input" placeholder="What needs to get done today?" required />
+          <select id="todo-subj-input" class="filter-select">
+            ${getActiveSubjects().map((s) => `<option value="${s}">${SUBJECT_META[s].short}</option>`).join("")}
+            <option value="general">General</option>
+          </select>
+          <select id="todo-prio-input" class="filter-select">
+            <option value="high">🔥 High</option>
+            <option value="medium" selected>⚡ Medium</option>
+            <option value="low">• Low</option>
+          </select>
+          <input type="date" id="todo-due-input" class="filter-select" value="${today}" />
+          <button type="submit" class="btn-primary">+ Add Task</button>
+        </form>
+
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center;">
+          <span class="test-meta">Quick Add:</span>
+          ${presets.map((p, i) => `
+            <button type="button" class="btn-sm" data-todo-preset="${i}">+ ${p.title}</button>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>📋 Tasks (${filtered.length})</span>
+          <div class="stats-tabs">
+            ${[
+              { id: "all", lbl: "All" },
+              { id: "pending", lbl: "Pending" },
+              { id: "high", lbl: "🔥 High" },
+              { id: "done", lbl: "Done" }
+            ].map((f) => `
+              <button type="button" class="btn-sm ${todoFilter === f.id ? "btn-yellow" : ""}" data-todo-filter="${f.id}">${f.lbl}</button>
+            `).join("")}
+          </div>
+        </div>
+
+        ${filtered.length === 0
+          ? `<p style="color:var(--ink-muted);font-size:0.86rem;">No tasks here yet. Add a study target above or use Quick Add!</p>`
+          : `<div class="chapter-list">
+              ${filtered.map((t) => {
+                const subjMeta = SUBJECT_META[t.subj] || { short: "General", colorVar: "--accent" };
+                const dueTag = !t.due ? "" : t.due === today ? "Today" : t.due < today && !t.done ? `Overdue (${t.due})` : t.due;
+                return `
+                  <div class="todo-item ${t.done ? "is-done" : ""}">
+                    <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;flex:1;">
+                      <input type="checkbox" data-toggle-todo="${t.id}" ${t.done ? "checked" : ""} style="margin-top:4px;width:16px;height:16px;accent-color:var(--accent);" />
+                      <div>
+                        <div class="todo-title">${escapeHTML(t.title)}</div>
+                        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;align-items:center;">
+                          <span class="prio-badge ${t.priority}">${t.priority === "high" ? "🔥 High" : t.priority === "low" ? "• Low" : "⚡ Med"}</span>
+                          <span class="test-meta" style="color:var(${subjMeta.colorVar});">● ${subjMeta.short}</span>
+                          ${dueTag ? `<span class="test-meta">📅 ${dueTag}</span>` : ""}
+                        </div>
+                      </div>
+                    </label>
+                    <button type="button" class="chap-del-btn" data-del-todo="${t.id}" title="Delete task">🗑️</button>
+                  </div>
+                `;
+              }).join("")}
+            </div>`
+        }
+      </div>
+    `;
   }
 
   function renderLeaderboard() {
