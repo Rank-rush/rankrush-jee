@@ -5,6 +5,7 @@
 (function () {
   const STORAGE_KEY = "rankrush_jee_v1";
   const STREAK_MIN_SEC = 40 * 60; // 40 minutes daily minimum for streak
+  const STREAK_RESTORE_SEC = 90 * 60; // 45m today + 45m restore to recover 1 missed day
   const SUPABASE_URL = "https://ihcsuzzkryfjtftctrrb.supabase.co";
   const SUPABASE_KEY = "sb_publishable_LgUqqGQcw9kzZfU70-tA9A_Z2TqoSaN";
   const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
@@ -147,11 +148,14 @@
   };
 
   function getActiveStream() {
+    if (!currentUser) return "all";
     return currentProfile?.stream || state.stream || "jee";
   }
 
   function getActiveSubjects() {
-    return getActiveStream() === "neet"
+    const s = getActiveStream();
+    if (s === "all") return ["physics", "chemistry", "maths", "botany", "zoology"];
+    return s === "neet"
       ? ["physics", "chemistry", "botany", "zoology"]
       : ["physics", "chemistry", "maths"];
   }
@@ -273,6 +277,22 @@
 
   let state = loadState();
 
+  function setSyncPill(mode) {
+    const ico = document.getElementById("hdr-sync-ico");
+    const txt = document.getElementById("hdr-sync-status");
+    if (!ico || !txt) return;
+    if (mode === "syncing") {
+      ico.textContent = "⏳";
+      txt.textContent = "Syncing";
+    } else if (mode === "cloud") {
+      ico.textContent = "☁️";
+      txt.textContent = "Cloud";
+    } else {
+      ico.textContent = "💾";
+      txt.textContent = "Local";
+    }
+  }
+
   function saveState() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     updateTopbarStats();
@@ -280,7 +300,11 @@
   }
 
   function scheduleCloudSync() {
-    if (!sb || !currentUser) return;
+    if (!sb || !currentUser) {
+      setSyncPill("local");
+      return;
+    }
+    setSyncPill("syncing");
     clearTimeout(syncTimeout);
     syncTimeout = setTimeout(() => syncToCloud(false), 800);
   }
@@ -310,8 +334,13 @@
         .update({ stats_summary: getStatsSummary(), updated_at: new Date().toISOString() })
         .eq("user_id", currentUser.id);
     }
-    if (error && showToast) toast("❌ Cloud sync failed");
-    else if (showToast) toast("☁️ Progress synced to cloud!");
+    if (error) {
+      setSyncPill("local");
+      if (showToast) toast("❌ Cloud sync failed");
+    } else {
+      setSyncPill("cloud");
+      if (showToast) toast("☁️ Progress synced to cloud!");
+    }
   }
 
   async function saveProfileToCloud(user, profile) {
@@ -426,7 +455,8 @@
     const navEl = document.querySelector(".main-nav");
     const badge = document.getElementById("hdr-stream-badge");
     if (badge) {
-      badge.textContent = getActiveStream() === "neet" ? "NEET 11+12" : "JEE 11+12";
+      const s = getActiveStream();
+      badge.textContent = s === "all" ? "PCMBZ 11+12" : s === "neet" ? "NEET 11+12" : "JEE 11+12";
     }
     if (tab12) tab12.classList.toggle("hidden", hide12);
     if (navEl) navEl.classList.toggle("no-12th", hide12);
@@ -500,21 +530,36 @@
     const hrs = Math.max(1, Math.min(16, Number(dailyHours) || 4));
     const classes = isClass11Only() ? ["11"] : ["11", "12"];
     const subjs = getActiveSubjects();
-    const pool = [];
+    const today = todayISO();
 
+    // Collect chapters coming in upcoming tests
+    const testChapIds = new Set();
+    const testChapNames = new Set();
+    (state.tests || []).forEach((t) => {
+      if (!t.done && t.date >= today) {
+        (t.chapters || []).forEach((tc) => {
+          if (tc.id) testChapIds.add(tc.id);
+          if (tc.name) testChapNames.add(tc.name);
+        });
+      }
+    });
+
+    const pool = [];
     classes.forEach((cls) => {
       subjs.forEach((subj) => {
         (state.syllabus[cls]?.[subj] || []).forEach((c) => {
           const lecDone = c.totalLectures > 0 && c.watchedLectures >= c.totalLectures;
           const allDone = c.notes && c.dpp && c.module && c.mock && lecDone;
-          if (allDone && c.strength !== "weak") return;
+          const inTest = testChapIds.has(c.id) || testChapNames.has(c.name);
+          if (allDone && c.strength !== "weak" && !inTest) return;
 
           let score = Number(c.weightage) || 3;
+          if (inTest) score += 18;
           if (c.strength === "weak") score += 12;
           else if (c.strength === "medium" || !c.strength) score += 4;
           if (c.priority === "high") score += 5;
-          if (!c.nextReview || c.nextReview <= todayISO()) score += 3;
-          pool.push({ cls, subj, chap: c, score });
+          if (!c.nextReview || c.nextReview <= today) score += 3;
+          pool.push({ cls, subj, chap: c, score, inTest });
         });
       });
     });
@@ -531,7 +576,7 @@
         const item = pool[idx % pool.length];
         idx++;
         const hrsSlice = Math.max(1, Math.round((hrs / tasksPerDay) * 10) / 10);
-        const tag = item.chap.strength === "weak" ? "Weak" : (item.chap.priority === "high" ? "High-Yield" : "Core");
+        const tag = item.inTest ? "Test Prep" : (item.chap.strength === "weak" ? "Weak" : (item.chap.priority === "high" ? "High-Yield" : "Core"));
         dayTasks.push({
           id: uid(),
           chapId: item.chap.id,
@@ -724,27 +769,52 @@
     return out;
   }
 
-  function computeStreak() {
-    let streak = 0;
+  function isoOffset(daysAgo) {
     const d = new Date();
-    const todayKey = todayISO();
-    const todaySec = (state.studyLogs[todayKey]?.totalSeconds || 0) + timerState.unsavedSec;
-    if (todaySec < STREAK_MIN_SEC) {
-      d.setDate(d.getDate() - 1);
-    }
-    for (let i = 0; i < 3650; i++) {
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, "0");
-      const day = String(d.getDate()).padStart(2, "0");
-      const key = `${y}-${m}-${day}`;
-      if ((state.studyLogs[key]?.totalSeconds || 0) >= STREAK_MIN_SEC) {
-        streak++;
-        d.setDate(d.getDate() - 1);
-      } else {
-        break;
+    d.setDate(d.getDate() - daysAgo);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function getDayStudySec(iso) {
+    const base = state.studyLogs[iso]?.totalSeconds || 0;
+    return iso === todayISO() ? base + timerState.unsavedSec : base;
+  }
+
+  function computeStreak() {
+    const todaySec = getDayStudySec(todayISO());
+    const yestSec = getDayStudySec(isoOffset(1));
+
+    // Gentler streak restore: missed yesterday, but studied 90m+ (45m today + 45m restore) today
+    if (yestSec < STREAK_MIN_SEC && todaySec >= STREAK_RESTORE_SEC) {
+      let restored = 2; // counts today + restored missed day
+      for (let i = 2; i < 3650; i++) {
+        if (getDayStudySec(isoOffset(i)) >= STREAK_MIN_SEC) restored++;
+        else break;
       }
+      return restored;
+    }
+
+    let streak = 0;
+    let startOffset = todaySec >= STREAK_MIN_SEC ? 0 : 1;
+    for (let i = startOffset; i < 3650; i++) {
+      if (getDayStudySec(isoOffset(i)) >= STREAK_MIN_SEC) streak++;
+      else break;
     }
     return streak;
+  }
+
+  function getStreakRestoreInfo() {
+    const todaySec = getDayStudySec(todayISO());
+    const yestSec = getDayStudySec(isoOffset(1));
+    if (yestSec >= STREAK_MIN_SEC || todaySec >= STREAK_RESTORE_SEC) return { canRestore: false };
+    let prior = 0;
+    for (let i = 2; i < 3650; i++) {
+      if (getDayStudySec(isoOffset(i)) >= STREAK_MIN_SEC) prior++;
+      else break;
+    }
+    if (prior === 0) return { canRestore: false };
+    const remMin = Math.ceil((STREAK_RESTORE_SEC - todaySec) / 60);
+    return { canRestore: true, priorStreak: prior, remainingMin: remMin };
   }
 
   function updateTopbarStats() {
@@ -834,7 +904,7 @@
             <text x="48" y="53" text-anchor="middle" class="donut-pct">${totalOverall}%</text>
           </svg>
           <div>
-            <div style="font-size:0.72rem;font-weight:600;letter-spacing:0.05em;color:var(--ink-muted);text-transform:uppercase;">Overall ${getActiveStream().toUpperCase()} Readiness</div>
+            <div style="font-size:0.72rem;font-weight:600;letter-spacing:0.05em;color:var(--ink-muted);text-transform:uppercase;">Overall ${getActiveStream() === "all" ? "PCMBZ" : getActiveStream().toUpperCase()} Readiness</div>
             <div style="font-size:1.35rem;font-weight:800;margin:2px 0 4px;">${totalOverall}% Complete</div>
             <div style="font-size:0.8rem;color:var(--ink-muted);">${only11 ? `Class 11th: <strong>${s11.overall}%</strong>` : `11th: <strong>${s11.overall}%</strong> &nbsp;•&nbsp; 12th: <strong>${s12.overall}%</strong>`}</div>
           </div>
@@ -1018,7 +1088,7 @@
 
     return `
       <div class="subject-bar">
-        <div class="subject-pills ${activeSubjs.length === 4 ? "neet-4" : ""}">
+        <div class="subject-pills ${activeSubjs.length === 5 ? "pcmbz-5" : activeSubjs.length === 4 ? "neet-4" : ""}">
           ${activeSubjs.map((s) => `
             <button class="subj-pill ${subj === s ? "active" : ""}" data-cls="${cls}" data-subj="${s}">${SUBJECT_META[s].label}</button>
           `).join("")}
@@ -1304,10 +1374,13 @@
         <div class="card">
           <div class="card-title">
             <span>📊 Study Statistics</span>
-            <div class="stats-tabs">
-              ${["day", "week", "month", "year"].map((r) => `
-                <button class="btn-sm ${statsRange === r ? "btn-yellow" : ""}" data-stats-range="${r}">${r.toUpperCase()}</button>
-              `).join("")}
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <div class="stats-tabs">
+                ${["day", "week", "month", "year"].map((r) => `
+                  <button class="btn-sm ${statsRange === r ? "btn-yellow" : ""}" data-stats-range="${r}">${r.toUpperCase()}</button>
+                `).join("")}
+              </div>
+              <button class="btn-sm" id="btn-weekly-summary" title="Export or share weekly progress">📤 Weekly Report</button>
             </div>
           </div>
 
@@ -1487,6 +1560,7 @@
     if (openTestModal) {
       openTestModal.addEventListener("click", () => {
         document.getElementById("test-date-input").value = todayISO();
+        renderTestChapterPicker("");
         document.getElementById("test-modal").classList.remove("hidden");
       });
     }
@@ -1494,6 +1568,7 @@
     document.querySelectorAll("[data-cal-date]").forEach((cell) => {
       cell.addEventListener("click", () => {
         document.getElementById("test-date-input").value = cell.dataset.calDate;
+        renderTestChapterPicker("");
         document.getElementById("test-modal").classList.remove("hidden");
       });
     });
@@ -1572,6 +1647,9 @@
         loadLeaderboardData();
       });
     });
+
+    const weeklyBtn = document.getElementById("btn-weekly-summary");
+    if (weeklyBtn) weeklyBtn.addEventListener("click", openWeeklyReportModal);
 
     // Spaced Revision & Chapter Strength events
     document.querySelectorAll("[data-revise-chap]").forEach((btn) => {
@@ -1898,8 +1976,16 @@
       `);
     });
 
-    const todaySec = (state.studyLogs[todayISO()]?.totalSeconds || 0) + timerState.unsavedSec;
-    if (todaySec < STREAK_MIN_SEC) {
+    const todaySec = getDayStudySec(todayISO());
+    const restoreInfo = getStreakRestoreInfo();
+    if (restoreInfo.canRestore) {
+      items.push(`
+        <div class="notif-item">
+          <strong>⚡ Restore Your ${restoreInfo.priorStreak}d Streak!</strong>
+          <div>Missed yesterday? Study <strong>${restoreInfo.remainingMin} more min</strong> today (90m total: 45m today + 45m restore) to recover your streak!</div>
+        </div>
+      `);
+    } else if (todaySec < STREAK_MIN_SEC) {
       const remMin = Math.ceil((STREAK_MIN_SEC - todaySec) / 60);
       items.push(`
         <div class="notif-item">
@@ -2014,15 +2100,81 @@
     }).join("");
   }
 
+  function renderTestChapterPicker(query = "") {
+    const box = document.getElementById("test-chapters-picker");
+    if (!box) return;
+    const q = query.trim().toLowerCase();
+    const classes = isClass11Only() ? ["11"] : ["11", "12"];
+    const subjs = getActiveSubjects();
+    const rows = [];
+    classes.forEach((cls) => {
+      subjs.forEach((subj) => {
+        (state.syllabus[cls]?.[subj] || []).forEach((c) => {
+          if (q && !c.name.toLowerCase().includes(q) && !subj.includes(q)) return;
+          rows.push(`
+            <label class="test-chap-opt">
+              <input type="checkbox" class="test-chap-chk" value="${escapeHTML(c.id)}" data-chap-name="${escapeHTML(c.name)}" />
+              <span>${escapeHTML(c.name)} <em style="color:var(--ink-muted);font-style:normal;">(${cls}th ${SUBJECT_META[subj].short})</em></span>
+            </label>
+          `);
+        });
+      });
+    });
+    box.innerHTML = rows.length ? rows.join("") : `<div style="padding:8px;font-size:0.8rem;color:var(--ink-muted);">No chapters match.</div>`;
+  }
+
+  function buildWeeklyReportText() {
+    let weekSec = 0;
+    let activeDays = 0;
+    for (let i = 0; i < 7; i++) {
+      const s = getDayStudySec(isoOffset(i));
+      weekSec += s;
+      if (s >= STREAK_MIN_SEC) activeDays++;
+    }
+    let chapsDone = 0;
+    let revsDone = 0;
+    ["11", "12"].forEach((cls) => {
+      getActiveSubjects().forEach((subj) => {
+        (state.syllabus[cls]?.[subj] || []).forEach((c) => {
+          if (c.notes && c.dpp && c.module && c.mock) chapsDone++;
+          revsDone += Number(c.revCount) || 0;
+        });
+      });
+    });
+    const who = currentProfile?.full_name || "RankRush Aspirant";
+    return [
+      `⚡ RankRush Weekly Progress Report`,
+      `Student: ${who}`,
+      `Week Ending: ${todayISO()}`,
+      `────────────────────────`,
+      `⏱️ Total Study Time (7d): ${formatShortTime(weekSec)}`,
+      `📅 Active Goal Days (40m+): ${activeDays} / 7`,
+      `🔥 Current Streak: ${computeStreak()} days`,
+      `✅ Full Chapters Mastered: ${chapsDone}`,
+      `🔄 Total Spaced Revisions: ${revsDone}`,
+      `────────────────────────`,
+      `Stop procrastinating. Start climbing. 🚀`,
+      `rankrush-xi.vercel.app`
+    ].join("\n");
+  }
+
+  function openWeeklyReportModal() {
+    const pre = document.getElementById("weekly-report-preview");
+    if (pre) pre.textContent = buildWeeklyReportText();
+    document.getElementById("weekly-report-modal").classList.remove("hidden");
+  }
+
   function openSidebar() {
     updateAuthUI();
     document.getElementById("sidebar-backdrop").classList.remove("hidden");
-    document.getElementById("right-sidebar").classList.remove("hidden");
+    requestAnimationFrame(() => {
+      document.getElementById("right-sidebar").classList.add("is-open");
+    });
   }
 
   function closeSidebar() {
+    document.getElementById("right-sidebar").classList.remove("is-open");
     document.getElementById("sidebar-backdrop").classList.add("hidden");
-    document.getElementById("right-sidebar").classList.add("hidden");
   }
 
   function initGlobalEvents() {
@@ -2350,16 +2502,48 @@
       });
     });
 
+    const testSearchInp = document.getElementById("test-chap-search");
+    if (testSearchInp) {
+      testSearchInp.addEventListener("input", (e) => renderTestChapterPicker(e.target.value));
+    }
+
+    document.getElementById("btn-copy-weekly-report").addEventListener("click", async () => {
+      const txt = buildWeeklyReportText();
+      try {
+        await navigator.clipboard.writeText(txt);
+        playSFX("check");
+        toast("📋 Weekly report copied to clipboard!");
+      } catch {
+        toast("Copy manually from the preview box");
+      }
+    });
+
+    document.getElementById("btn-download-weekly-report").addEventListener("click", () => {
+      const blob = new Blob([buildWeeklyReportText()], { type: "text/plain" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `rankrush-weekly-report-${todayISO()}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+      playSFX("check");
+      toast("⬇️ Weekly report downloaded!");
+    });
+
     // Test form submit
     document.getElementById("test-form").addEventListener("submit", (e) => {
       e.preventDefault();
       const name = document.getElementById("test-name-input").value.trim();
       const date = document.getElementById("test-date-input").value;
       const type = document.getElementById("test-type-input").value;
-      const notes = document.getElementById("test-notes-input").value.trim();
+      const selected = Array.from(document.querySelectorAll(".test-chap-chk:checked")).map((el) => ({
+        id: el.value,
+        name: el.dataset.chapName
+      }));
+      const notes = selected.map((x) => x.name).join(", ");
       if (!name || !date) return;
 
-      state.tests.push({ id: uid(), name, date, type, notes, done: false });
+      state.tests.push({ id: uid(), name, date, type, notes, chapters: selected, done: false });
       saveState();
       document.getElementById("test-form").reset();
       document.getElementById("test-modal").classList.add("hidden");
@@ -2483,6 +2667,7 @@
   if (sb) {
     sb.auth.getSession().then(({ data }) => {
       currentUser = data?.session?.user || null;
+      setSyncPill(currentUser ? "cloud" : "local");
       updateAuthUI();
       if (currentUser) {
         showLandingPage(false);
