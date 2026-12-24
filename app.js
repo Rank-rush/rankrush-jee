@@ -2221,6 +2221,36 @@
   }
 
   // ---------- BOOT ----------
+  const introOverlay = document.getElementById("intro-video-overlay");
+  const introVideo = document.getElementById("intro-video-el");
+  const btnCloseIntro = document.getElementById("btn-close-intro");
+  const btnMuteIntro = document.getElementById("btn-mute-intro");
+
+  const closeIntroVideo = () => {
+    if (introVideo) {
+      introVideo.pause();
+      introVideo.currentTime = 0;
+    }
+    if (introOverlay) introOverlay.classList.add("hidden");
+  };
+
+  if (btnCloseIntro) {
+    btnCloseIntro.addEventListener("click", () => {
+      playSFX("tap");
+      closeIntroVideo();
+    });
+  }
+  if (btnMuteIntro && introVideo) {
+    btnMuteIntro.addEventListener("click", () => {
+      introVideo.muted = !introVideo.muted;
+      btnMuteIntro.textContent = introVideo.muted ? "🔇 Unmute" : "🔊 Mute";
+    });
+  }
+  if (introVideo) {
+    introVideo.addEventListener("ended", closeIntroVideo);
+    introVideo.play().catch(() => {});
+  }
+
   applyTheme(state.theme || "midnight");
   showRandomQuote();
   initGlobalEvents();
