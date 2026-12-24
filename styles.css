@@ -718,6 +718,71 @@ button:active, .file-label:active {
   color: var(--accent);
 }
 
+.strength-btn {
+  padding: 2px 8px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--ink-muted);
+}
+.strength-btn.weak {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #FCA5A5;
+}
+.strength-btn.medium {
+  background: rgba(245, 184, 46, 0.15);
+  border-color: rgba(245, 184, 46, 0.4);
+  color: #F5B82E;
+}
+.strength-btn.strong {
+  background: rgba(34, 197, 126, 0.15);
+  border-color: rgba(34, 197, 126, 0.4);
+  color: #6EE7B7;
+}
+
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.plan-day-card {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plan-day-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 4px;
+}
+
+.plan-task-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.plan-task-row.done {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
 .chap-del-btn {
   background: transparent;
   border: none;
