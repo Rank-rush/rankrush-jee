@@ -83,7 +83,11 @@
     } catch {}
   }
 
+  let lastSFXTime = 0;
   function playSFX(kind = "tap") {
+    const nowMs = Date.now();
+    if (kind === "tap" && nowMs - lastSFXTime < 55) return;
+    lastSFXTime = nowMs;
     triggerHaptic(kind);
     if (state && state.sfxEnabled === false) return;
     try {
@@ -127,6 +131,48 @@
         tone(500, 380, 0.04, 0.035, 0, "sine");
       }
     } catch {}
+  }
+
+  function launchConfetti() {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let canvas = document.getElementById("confetti-canvas");
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      canvas.id = "confetti-canvas";
+      document.body.appendChild(canvas);
+    }
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const ctx = canvas.getContext("2d");
+    const colors = ["#60A5FA", "#22C57E", "#F5B82E", "#F46CA3", "#8B7CF6"];
+    const pieces = Array.from({ length: 55 }, () => ({
+      x: canvas.width * (0.2 + Math.random() * 0.6),
+      y: canvas.height * 0.35,
+      vx: (Math.random() - 0.5) * 11,
+      vy: -Math.random() * 10 - 3,
+      size: 5 + Math.random() * 5,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      life: 1
+    }));
+    const step = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      let alive = false;
+      pieces.forEach((p) => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.36;
+        p.life -= 0.018;
+        if (p.life > 0) {
+          alive = true;
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x, p.y, p.size, p.size * 0.7);
+        }
+      });
+      if (alive) requestAnimationFrame(step);
+      else ctx.clearRect(0, 0, canvas.width, canvas.height);
+    };
+    requestAnimationFrame(step);
   }
 
   const toast = (msg, durationMs = 2600) => {
@@ -704,6 +750,7 @@
         flushTimerToLogs();
         pauseTimer();
         playSFX("complete");
+        launchConfetti();
         toast("🎉 Focus session complete! Great job, Prem!");
       }
       updateTimerDisplayOnly();
@@ -910,6 +957,9 @@
     } else if (currentView === "todos") {
       main.innerHTML = renderTodos();
     }
+    main.classList.remove("view-enter");
+    void main.offsetWidth;
+    main.classList.add("view-enter");
     bindDynamicEvents();
     updateTopbarStats();
   }
@@ -1475,7 +1525,7 @@
             <button class="mode-btn ${timerState.mode === "pomo50" ? "active" : ""}" data-timer-mode="pomo50">Deep Focus 50m</button>
           </div>
 
-          <div id="live-timer-display" class="timer-display">${getTimerDisplayString()}</div>
+          <div id="live-timer-display" class="timer-display ${timerState.running ? "is-running" : ""}">${getTimerDisplayString()}</div>
 
           <div class="timer-controls">
             ${timerState.running
@@ -1624,6 +1674,7 @@
           found.chap[chk.dataset.toggleTask] = chk.checked;
           const allDone = found.chap.notes && found.chap.dpp && found.chap.module && found.chap.mock && found.chap.totalLectures > 0 && found.chap.watchedLectures >= found.chap.totalLectures;
           playSFX(allDone ? "complete" : (chk.checked ? "check" : "uncheck"));
+          if (allDone) launchConfetti();
           saveState();
           render();
         }
@@ -1639,7 +1690,9 @@
         const total = Math.max(0, Number(found.chap.totalLectures) || 0);
         const next = Math.min(total, Math.max(0, (Number(found.chap.watchedLectures) || 0) + delta));
         found.chap.watchedLectures = next;
-        playSFX(total > 0 && next >= total ? "complete" : (delta > 0 ? "check" : "uncheck"));
+        const hit100 = total > 0 && next >= total;
+        playSFX(hit100 ? "complete" : (delta > 0 ? "check" : "uncheck"));
+        if (hit100 && delta > 0) launchConfetti();
         saveState();
         render();
       });
@@ -1828,6 +1881,7 @@
           item.done = chk.checked;
           const allDone = state.todos.length > 0 && state.todos.every((x) => x.done);
           playSFX(allDone ? "complete" : (chk.checked ? "check" : "uncheck"));
+          if (allDone) launchConfetti();
           saveState();
           render();
         }
@@ -2974,6 +3028,12 @@
   }
 
   // ---------- BOOT ----------
+  // Global soft tap SFX + haptic feedback on interactive buttons
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("button, .sb-item, .nav-tab, .subj-pill");
+    if (btn) playSFX("tap");
+  });
+
   const introOverlay = document.getElementById("intro-video-overlay");
   const introVideo = document.getElementById("intro-video-el");
   const btnCloseIntro = document.getElementById("btn-close-intro");
@@ -2988,10 +3048,7 @@
   };
 
   if (btnCloseIntro) {
-    btnCloseIntro.addEventListener("click", () => {
-      playSFX("tap");
-      closeIntroVideo();
-    });
+    btnCloseIntro.addEventListener("click", closeIntroVideo);
   }
   if (btnMuteIntro && introVideo) {
     btnMuteIntro.addEventListener("click", () => {
@@ -2999,7 +3056,10 @@
       btnMuteIntro.textContent = introVideo.muted ? "🔇 Unmute" : "🔊 Mute";
     });
   }
-  if (introVideo) {
+  if (introVideo && introOverlay && !sessionStorage.getItem("rankrush_intro_played")) {
+    sessionStorage.setItem("rankrush_intro_played", "1");
+    introOverlay.classList.remove("hidden");
+    introVideo.preload = "auto";
     introVideo.addEventListener("ended", closeIntroVideo);
     introVideo.play().catch(() => {});
   }
